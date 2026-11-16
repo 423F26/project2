@@ -8,4 +8,7 @@ The queue has no internal locking. The current engine calls it from one thread; 
 
 `pedalctl state` reads the current pitch and queue depth. `pedalctl midi-events` drains the queue through the Unix socket. The equivalent browser HTTP endpoint is `GET /api/midi`. The queue is single-consumer: multiple pollers will split events. An external ALSA MIDI bridge can consume these events later without changing the tuner.
 
-The MIDI queue is also a boundary for future ML note-on and pitch models. Such a model can be compared to the deterministic tuner without replacing the effect engine or the event transport.
+The deterministic tuner is the release's note-event producer. ML note-on and
+pitch models have been removed from scope. The reusable queue keeps event
+transport separate from pitch detection and can support an external MIDI
+bridge later.

@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "build" / "docs-source"
 PUBLISHED_SUFFIXES = {
     ".md", ".html", ".pdf", ".xlsx", ".png", ".svg",
-    ".kicad_sch", ".kicad_pcb", ".step", ".stp",
+    ".kicad_sch", ".kicad_pcb", ".step", ".stp", ".puml",
 }
 
 
@@ -43,6 +43,9 @@ def main() -> None:
         }:
             content = destination.read_text()
             destination.write_text(content.replace("../../README.md", "../../index.md"))
+        elif relative == Path("docs/PORTFOLIO.md"):
+            content = destination.read_text()
+            destination.write_text(content.replace("../README.md", "../index.md"))
 
     shutil.copy2(ROOT / "README.md", SOURCE / "index.md")
     subprocess.run(

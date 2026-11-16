@@ -8,6 +8,7 @@ theme:
   favicon: assets/riffline.svg
 nav:
   - Home: index.md
+  - Portfolio: docs/PORTFOLIO.md
   - User guides:
       - Overview: docs/user/README.md
       - Getting started: docs/user/getting-started.md
@@ -21,7 +22,7 @@ nav:
       - Build and tests: docs/dev/development.md
       - Live audio and control: docs/dev/live-audio.md
       - Internal MIDI API: docs/dev/midi-api.md
-      - ML roadmap: docs/dev/ml-roadmap.md
+      - Release roadmap: docs/dev/roadmap.md
   - Touchscreen UI: lvgl_ui/README.md
   - Hardware:
       - Hardware files: docs/hardware.md

@@ -1,0 +1,75 @@
+@startuml
+title Riffline C data model — implementation reviewed 2026-11-16
+left to right direction
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+class Engine <<C struct>> {
+  rate : int
+  block : size_t
+  pedals[38] : Pedal
+  active[32] : size_t
+  previous[32] : Pedal
+  midi : MidiQueue
+  tuner : Tuner
+  encoder_pedal, encoder_parameter : char[]
+  transition : bool
+  engine_process(input, output, count)
+  engine_set_board(indices, count)
+  engine_config(pedal, name, value)
+  engine_encoder_assign(pedal, parameter)
+}
+class Pedal <<C struct>> {
+  kind : PedalKind
+  id, name, uri : char[]
+  bypassed : bool
+  drive, tone, mix, level, ... : double
+  instance : LilvInstance*
+  controls[128] : ControlPort
+  ring : float*
+  pedal_clone(destination, source)
+  pedal_free(pedal)
+}
+class ControlPort <<C struct>> {
+  index : uint32_t
+  symbol : char[96]
+  value, minimum, maximum : float
+  input, integer, toggled, enumeration : bool
+}
+class Tuner <<C struct>> {
+  samples[768] : float
+  frequency, cents, confidence : double
+  midi : MidiQueue*
+  tuner_process(samples, count)
+  tuner_set_enabled(enabled)
+}
+class MidiQueue <<C struct>> {
+  events[256] : MidiEvent
+  head, count : size_t
+  dropped : uint64_t
+  midi_queue_push(event)
+  midi_queue_drain(events, capacity)
+}
+class MidiEvent <<C struct>> {
+  frame : uint64_t
+  status, data1, data2 : uint8_t
+}
+
+Engine "1" *-- "0..38" Pedal : pedal library
+Engine "1" *-- "0..32" Pedal : previous chain snapshot
+Engine "1" *-- "1" Tuner
+Engine "1" *-- "1" MidiQueue
+Pedal "1" *-- "0..128" ControlPort
+Tuner "1" --> "1" MidiQueue : midi / shared queue
+MidiQueue "1" *-- "0..256" MidiEvent
+
+note bottom of Engine
+  active[] indexes the library in signal order.
+  previous[] owns clones used during crossfades.
+  Operations represent associated C functions.
+end note
+note bottom of Tuner
+  Deterministic dry-input pitch tracking.
+  No ML training or inference in release scope.
+end note
+@enduml

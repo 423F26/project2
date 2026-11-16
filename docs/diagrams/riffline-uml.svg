@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 850" role="img" aria-labelledby="title desc">
+<title id="title">Riffline UML class diagram — November 16, 2026</title>
+<desc id="desc">The C Engine owns up to 38 library Pedals, up to 32 previous-chain Pedals, one Tuner and one MidiQueue. Each Pedal owns up to 128 ControlPorts. The Tuner references the engine-owned MidiQueue, which stores up to 256 MidiEvents. Functions are operations on their associated C structures.</desc>
+<defs>
+<marker id="diamond" markerWidth="18" markerHeight="12" refX="17" refY="6" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1 6 9 1 17 6 9 11Z" fill="#20354e"/></marker>
+<marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="m1 1 9 5-9 5" fill="none" stroke="#20354e" stroke-width="1.8"/></marker>
+<style>text{font-family:Arial,Helvetica,sans-serif;fill:#20354e;font-size:15px}.title{font-size:25px;font-weight:700}.sub{font-size:14px;fill:#51657c}.name{font-size:20px;font-weight:700}.tag{font-size:13px;fill:#51657c}.box{fill:#f4f7fb;stroke:#20354e;stroke-width:1.8}.rule,.rel{fill:none;stroke:#20354e;stroke-width:1.8}.label{font-size:13px}</style>
+</defs><rect width="1250" height="850" fill="white"/>
+<text x="35" y="36" class="title">Riffline — UML data model</text>
+<text x="35" y="60" class="sub">C structures and associated functions · implementation reviewed 2026-11-16</text>
+<rect x="35" y="95" width="385" height="356" class="box"/>
+<text x="227.5" y="118" class="tag" text-anchor="middle">«C struct»</text>
+<text x="227.5" y="144" class="name" text-anchor="middle">Engine</text>
+<path d="M35 158H420" class="rule"/>
+<text x="48" y="183" class="" text-anchor="start">rate : int; block : size_t</text>
+<text x="48" y="207" class="" text-anchor="start">pedals[38] : Pedal</text>
+<text x="48" y="231" class="" text-anchor="start">active[32] : size_t (ordered indices)</text>
+<text x="48" y="255" class="" text-anchor="start">previous[32] : Pedal (crossfade snapshot)</text>
+<text x="48" y="279" class="" text-anchor="start">midi : MidiQueue; tuner : Tuner</text>
+<text x="48" y="303" class="" text-anchor="start">encoder_pedal, encoder_parameter : char[]</text>
+<text x="48" y="327" class="" text-anchor="start">transition : bool</text>
+<path d="M35 340H420" class="rule"/>
+<text x="48" y="365" class="" text-anchor="start">engine_process(input, output, count)</text>
+<text x="48" y="389" class="" text-anchor="start">engine_set_board(indices, count)</text>
+<text x="48" y="413" class="" text-anchor="start">engine_config(pedal, name, value)</text>
+<text x="48" y="437" class="" text-anchor="start">engine_encoder_assign(pedal, parameter)</text>
+<rect x="560" y="95" width="300" height="308" class="box"/>
+<text x="710.0" y="118" class="tag" text-anchor="middle">«C struct»</text>
+<text x="710.0" y="144" class="name" text-anchor="middle">Pedal</text>
+<path d="M560 158H860" class="rule"/>
+<text x="573" y="183" class="" text-anchor="start">kind : PedalKind</text>
+<text x="573" y="207" class="" text-anchor="start">id, name, uri : char[]</text>
+<text x="573" y="231" class="" text-anchor="start">bypassed : bool</text>
+<text x="573" y="255" class="" text-anchor="start">drive, tone, mix, level, … : double</text>
+<text x="573" y="279" class="" text-anchor="start">instance : LilvInstance*</text>
+<text x="573" y="303" class="" text-anchor="start">controls[128] : ControlPort</text>
+<text x="573" y="327" class="" text-anchor="start">ring : float* (effect buffer)</text>
+<path d="M560 340H860" class="rule"/>
+<text x="573" y="365" class="" text-anchor="start">pedal_clone(destination, source)</text>
+<text x="573" y="389" class="" text-anchor="start">pedal_free(pedal)</text>
+<rect x="975" y="95" width="245" height="221" class="box"/>
+<text x="1097.5" y="118" class="tag" text-anchor="middle">«C struct»</text>
+<text x="1097.5" y="144" class="name" text-anchor="middle">ControlPort</text>
+<path d="M975 158H1220" class="rule"/>
+<text x="988" y="183" class="" text-anchor="start">index : uint32_t</text>
+<text x="988" y="207" class="" text-anchor="start">symbol : char[96]</text>
+<text x="988" y="231" class="" text-anchor="start">value, minimum, maximum</text>
+<text x="988" y="255" class="" text-anchor="start">  : float</text>
+<text x="988" y="279" class="" text-anchor="start">input, integer, toggled,</text>
+<text x="988" y="303" class="" text-anchor="start">enumeration : bool</text>
+<rect x="35" y="560" width="385" height="212" class="box"/>
+<text x="227.5" y="583" class="tag" text-anchor="middle">«C struct»</text>
+<text x="227.5" y="609" class="name" text-anchor="middle">Tuner</text>
+<path d="M35 623H420" class="rule"/>
+<text x="48" y="648" class="" text-anchor="start">samples[768] : float</text>
+<text x="48" y="672" class="" text-anchor="start">frequency, cents, confidence : double</text>
+<text x="48" y="696" class="" text-anchor="start">midi : MidiQueue*</text>
+<path d="M35 709H420" class="rule"/>
+<text x="48" y="734" class="" text-anchor="start">tuner_process(samples, count)</text>
+<text x="48" y="758" class="" text-anchor="start">tuner_set_enabled(enabled)</text>
+<rect x="560" y="560" width="300" height="212" class="box"/>
+<text x="710.0" y="583" class="tag" text-anchor="middle">«C struct»</text>
+<text x="710.0" y="609" class="name" text-anchor="middle">MidiQueue</text>
+<path d="M560 623H860" class="rule"/>
+<text x="573" y="648" class="" text-anchor="start">events[256] : MidiEvent</text>
+<text x="573" y="672" class="" text-anchor="start">head, count : size_t</text>
+<text x="573" y="696" class="" text-anchor="start">dropped : uint64_t</text>
+<path d="M560 709H860" class="rule"/>
+<text x="573" y="734" class="" text-anchor="start">midi_queue_push(event)</text>
+<text x="573" y="758" class="" text-anchor="start">midi_queue_drain(events, capacity)</text>
+<rect x="975" y="560" width="245" height="125" class="box"/>
+<text x="1097.5" y="583" class="tag" text-anchor="middle">«C struct»</text>
+<text x="1097.5" y="609" class="name" text-anchor="middle">MidiEvent</text>
+<path d="M975 623H1220" class="rule"/>
+<text x="988" y="648" class="" text-anchor="start">frame : uint64_t</text>
+<text x="988" y="672" class="" text-anchor="start">status, data1, data2 : uint8_t</text>
+<path d="M420 200H560" class="rel" marker-start="url(#diamond)"/>
+<text x="440" y="187" class="label" text-anchor="start">1</text>
+<text x="518" y="187" class="label" text-anchor="start">0..38</text>
+<text x="466" y="223" class="label" text-anchor="start">library</text>
+<path d="M420 285H560" class="rel" marker-start="url(#diamond)"/>
+<text x="440" y="272" class="label" text-anchor="start">1</text>
+<text x="518" y="272" class="label" text-anchor="start">0..32</text>
+<text x="460" y="308" class="label" text-anchor="start">previous</text>
+<path d="M860 200H975" class="rel" marker-start="url(#diamond)"/>
+<text x="879" y="186" class="label" text-anchor="start">1</text>
+<text x="929" y="186" class="label" text-anchor="start">0..128</text>
+<text x="892" y="223" class="label" text-anchor="start">controls</text>
+<path d="M145 451V560" class="rel" marker-start="url(#diamond)"/>
+<text x="160" y="475" class="label" text-anchor="start">1</text>
+<text x="160" y="547" class="label" text-anchor="start">1</text>
+<path d="M335 451V500H710V560" class="rel" marker-start="url(#diamond)"/>
+<text x="350" y="475" class="label" text-anchor="start">1</text>
+<text x="724" y="547" class="label" text-anchor="start">1</text>
+<text x="450" y="488" class="label" text-anchor="start">engine-owned queue</text>
+<path d="M420 667H560" class="rel" marker-end="url(#arrow)"/>
+<text x="432" y="653" class="label" text-anchor="start">1</text>
+<text x="544" y="653" class="label" text-anchor="start">1</text>
+<text x="449" y="692" class="label" text-anchor="start">shared queue</text>
+<path d="M860 650H975" class="rel" marker-start="url(#diamond)"/>
+<text x="879" y="637" class="label" text-anchor="start">1</text>
+<text x="929" y="637" class="label" text-anchor="start">0..256</text>
+<rect x="35" y="795" width="1185" height="35" rx="3" fill="#fff8e6" stroke="#ba9a50"/>
+<text x="48" y="818" class="sub" text-anchor="start">◆ Embedded ownership   → Shared reference   ·   Counts describe populated entries   ·   Tuner analyzes dry input with deterministic DSP</text>
+</svg>

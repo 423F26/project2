@@ -1,15 +1,41 @@
 # Agile progress
 
-The [project backlog](project-backlog.xlsx), [sprint backlog](sprint-backlog.xlsx), and [burndown](burndown.xlsx) were reviewed against the C runtime on 2026-10-28. The original 30 product outcomes and ESOF 423 checkpoint dates remain the planning baseline. The sprint assignments are proposals, not evidence that a checkpoint was met.
+The [project backlog](project-backlog.xlsx), [sprint backlog](sprint-backlog.xlsx),
+and [burndown](burndown.xlsx) were reviewed on **2026-11-16** against the current
+C runtime, the November 11 Pi deployment record, and the November 13 user
+testing report. The release now focuses on deterministic DSP and pitch
+detection, LV2 effects, native/browser controls, session restore, and physical
+controls. ML training, inference, and gesture assistance have been removed.
 
 | Acceptance status | Items | Meaning |
 | --- | ---: | --- |
-| Done | 1 | P09: five built-in effects are selectable and adjustable, with C and protocol tests. |
-| In progress | 10 | Software or design work exists, but the stated acceptance check is still open. |
-| Planned | 19 | No current implementation or sufficient acceptance evidence. |
+| Done | 7 | P01, P02, P09, P26, P31, P32, P33 have recorded platform, digital-streaming, or software acceptance evidence. |
+| In progress | 19 | Implementation, deployment checks, or feedback exist; remaining acceptance checks are recorded. |
+| Planned | 10 | Acceptance work is still to be completed. |
+| Removed | 4 | P06, P07, P08, P25 retain the original ML outcomes for traceability and are excluded from active scope. |
 
-The burndown therefore shows **29 open items as of 2026-10-28**. Its future phase balances remain a plan. Historical actual balances are blank because no dated sprint review results were supplied. Do not backfill them from current repository state.
+The original 30 outcomes plus ten additions minus four removals give **36 active
+outcomes**, with **29 open as of 2026-11-16**. The added outcomes cover the tuner,
+internal MIDI, LV2/Octave, encoder, and user-test follow-up. See the
+[scope and acceptance review](scope-review.md) for the decisions, evidence, and
+proposed phase counts. Removed work is separate from accepted work.
 
-Key next checks are a sustained Raspberry Pi capture/playback run, audible bypass and output-level checks, ADAC board bring-up, GPIO switch validation, and a measured end-to-end latency test. The current software tests cannot establish those hardware outcomes. The C tuner is a deterministic baseline; the backlog's pitch ML items remain open. P25 now follows the [gesture-aware effect assist roadmap](../dev/ml-roadmap.md) rather than the former timbre-effect proposal.
+Both backlogs include start, target-finish, and completion dates. The burndown
+shows original-scope progress through November 13 and a current-scope plan
+starting November 16. Remaining work runs through S6–S10; future actuals stay
+blank until that work is completed.
 
-Update an item to **Done** only when its acceptance evidence is recorded. Keep the same status and evidence note in both backlog workbooks. Change the burndown's current remaining count when an item is accepted; enter actual remaining at a phase only after a dated review. Owners are left blank until assigned.
+Key next checks are sustained Pi audio with recovery counts, audible bypass and
+output levels, GPIO/encoder operation, combined-control endurance, restart
+restore, and measured analogue round-trip latency. The 30 ms release target and
+January 15, 2027 target for the 10 ms goal remain distinct. ADAC digital
+streaming and desktop startup have recorded checks; final analogue and
+electrical validation remain open.
+User-test follow-up covers noise, harder overdrive, pedal-state visibility,
+color accessibility, the requested waveform, and the incomplete client session.
+
+Update an item to **Done** only when its acceptance evidence is recorded. Keep
+the same status and evidence in both backlogs. Update the burndown's accepted
+count and dated review after acceptance; record scope changes separately.
+Owners remain blank until assigned. The [release roadmap](../dev/roadmap.md)
+summarizes the current product direction.

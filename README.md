@@ -2,11 +2,11 @@
 
 A C guitar pedal engine with a dynamic serial board, six built-in effects, LV2 effect loading, a browser control panel, a tuner with internal MIDI note events, and a GPIO footswitch adapter. The built-in effects are Overdrive, Fuzz, Delay, Tremolo, Chorus, and Limiter. The bundled Octave plugin adds pitch shifting. The board grows with the pedals you activate.
 
-This C runtime is the foundation for the ML guitar pedal. It does not load an ML model yet. The plan is to keep audio processing predictable, then add learned playing-gesture and tone controls alongside it. See the [ML roadmap](docs/dev/ml-roadmap.md).
+The release uses deterministic C DSP and pitch detection. Machine learning, model training, and learned gesture assistance have been removed from scope. See the [release roadmap](docs/dev/roadmap.md) and the [portfolio UML](docs/PORTFOLIO.md#5-uml).
 
 ## Project status
 
-The C engine, six built-in effects, serial board controls, browser panel, LV2 import path, tuner, and internal MIDI event queue are implemented. The automated tests cover DSP, tuner, LV2 processing with a local test plugin, and the local command and HTTP protocols. The Pi desktop launcher, ADAC capture/playback, hardware mixer controls, and session restore have been checked on the connected Pi. GPIO footswitch wiring and analogue round-trip latency still need device-level validation. ML inference remains planned work. See the [agile progress tracker](docs/agile/README.md) for acceptance status and upcoming work.
+The C engine, six built-in effects, serial board controls, browser panel, LV2 import path, tuner, and internal MIDI event queue are implemented. The automated tests cover DSP, tuner, LV2 processing with a local test plugin, and the local command and HTTP protocols. The Pi desktop launcher, ADAC capture/playback, hardware mixer controls, and session restore have been checked on the connected Pi. GPIO footswitch wiring and analogue round-trip latency still need device-level validation. Remaining work includes hardware endurance, analogue latency and audio quality, and follow-up on the recorded user feedback. See the [agile progress tracker](docs/agile/README.md) for acceptance status and upcoming work.
 
 The runtime is in `src/` and `include/`, its tests in `tests/`, and the current KiCad project in `HW/piADAC/`. `HW/production/` holds an earlier fabrication export; use the current files under `HW/piADAC/production/` for the latest board revision.
 
