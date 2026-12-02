@@ -1,14 +1,11 @@
 # Montana State University Computer Science Department
 # Senior Team Portfolio — Riffline
+# COURSE NOT TAKEN AS CAPSTONE
 
 **Course:** ESOF 423  
 **Semester:** Fall 2026  
 **Team members:** Aiden Bellcock, Blake Sigmundstad  
 **Status:** Final software product
-
-**Scope reviewed:** December 2, 2026. The current product uses deterministic
-audio processing. Machine learning, model training, and gesture assistance have
-been removed from the release scope.
 
 ## 1. Program
 
