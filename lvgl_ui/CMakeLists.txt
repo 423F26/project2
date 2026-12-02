@@ -12,6 +12,8 @@ set(CONFIG_LV_USE_THORVG OFF CACHE BOOL "" FORCE)
 set(CONFIG_LV_USE_SDL ON CACHE BOOL "" FORCE)
 add_compile_definitions(
     LV_USE_SDL=1
+    # Use Linux's allocator rather than LVGL's default 64 KiB microcontroller pool.
+    LV_USE_STDLIB_MALLOC=LV_STDLIB_CLIB
     LV_FONT_MONTSERRAT_12=1
     LV_FONT_MONTSERRAT_20=1
     LV_FONT_MONTSERRAT_18=1
@@ -32,7 +34,14 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(JSONC REQUIRED IMPORTED_TARGET json-c)
 pkg_check_modules(ALSA REQUIRED IMPORTED_TARGET alsa)
 
-add_executable(pedal-lvgl main.c ../src/audio_settings.c)
+add_executable(pedal-lvgl main.c)
 target_include_directories(pedal-lvgl PRIVATE ../include)
+if(TARGET pedal_audio)
+    target_link_libraries(pedal-lvgl PRIVATE pedal_audio pedal_socket)
+else()
+    target_sources(pedal-lvgl PRIVATE ../src/audio_settings.c ../src/socket_client.c)
+endif()
 target_link_libraries(pedal-lvgl PRIVATE lvgl::lvgl SDL2::SDL2 PkgConfig::JSONC PkgConfig::ALSA m)
 target_compile_options(pedal-lvgl PRIVATE -Wall -Wextra -Wpedantic)
+set_target_properties(pedal-lvgl PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+install(TARGETS pedal-lvgl RUNTIME DESTINATION bin)

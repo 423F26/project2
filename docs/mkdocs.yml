@@ -23,9 +23,10 @@ nav:
       - Live audio and control: docs/dev/live-audio.md
       - Internal MIDI API: docs/dev/midi-api.md
       - Release roadmap: docs/dev/roadmap.md
+      - Release audit and recovery: docs/dev/release.md
   - Touchscreen UI: lvgl_ui/README.md
   - Hardware:
       - Hardware files: docs/hardware.md
       - ZynADAC: HW/piADAC/README.md
       - Raspberry Pi setup: HW/piADAC/RASPBERRY_PI_SETUP.md
-  - Agile progress: docs/agile/README.md
+  - Final product record: docs/agile/README.md

@@ -1,12 +1,12 @@
 # Live effect
 
-The engine captures mono ALSA audio, processes the active serial pedal board in C, and plays the result through ALSA. Start with `pedal-engine --list-devices`, then run `pedal-engine --input DEVICE --output DEVICE`. The default sample rate is 48 kHz with a 128 frame block. Use `--rate` and `--block` to tune these values.
+Use `./run-pedal.sh` to start the native Pi pedal, or `./run-pedal.sh --device DEVICE` for another interface. The engine captures mono ALSA audio, processes the active serial pedal board in C, and plays the result through ALSA. Start with `pedal-engine --list-devices`, then run `pedal-engine --input DEVICE --output DEVICE`. The default sample rate is 48 kHz with a 128 frame block. Use `--rate` and `--block` to tune these values.
 
-Run `pedal-web` from the project root to control the board in a browser at `http://127.0.0.1:8765`. Add pedals from the library, drag to reorder, use the settings button on a pedal, and set the clean/effect mix. The board expands as pedals are activated. The `pedalctl` command sends the same changes through the local Unix socket.
+Run the native UI with `./build/release/pedal-lvgl --live` to control the running engine. Add pedals from the library, drag to reorder, use the settings button on a pedal, and set the clean/effect mix. The board expands as pedals are activated. The `pedalctl` command sends the same changes through the local Unix socket.
 
-For a remote browser, forward the local port with `ssh -L 8765:127.0.0.1:8765 pi-host`. The web server serves only on loopback. The default engine socket is `/run/guitar-effect.sock`; set `PEDAL_CONTROL_SOCKET` in all processes to override it.
+The default socket is `$XDG_RUNTIME_DIR/riffline/control.sock`, falling back to `~/.cache/riffline/control.sock`. Set `PEDAL_CONTROL_SOCKET` in all processes to override it. The launcher creates its default runtime directory.
 
-On the ADAC-equipped Pi, use **AUDIO** in the native UI or **Audio** in the browser
+On the ADAC-equipped Pi, use **AUDIO** in the native UI
 for hardware output level, output mute, and input gain. Levels are shown in dB
 and save automatically for the next launch. This output level is separate from
 the effect mix and individual pedal levels. The panel also shows the audio rate,

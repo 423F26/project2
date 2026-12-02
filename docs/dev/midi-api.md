@@ -6,7 +6,7 @@ The queue has no internal locking. The current engine calls it from one thread; 
 
 `include/tuner.h` exposes `tuner_init()`, `tuner_set_enabled()`, `tuner_process()`, and `tuner_note_name()`. `engine_process()` feeds input samples into the tuner before processing effects. The tuner decimates toward 12 kHz, analyzes a 768-sample window with a cumulative normalized difference, and uses a short stability check before emitting a MIDI note-on. Pitch changes emit note-off then note-on; silence and disabling tracking emit note-off. The sample-rate independent input frame counter timestamps events.
 
-`pedalctl state` reads the current pitch and queue depth. `pedalctl midi-events` drains the queue through the Unix socket. The equivalent browser HTTP endpoint is `GET /api/midi`. The queue is single-consumer: multiple pollers will split events. An external ALSA MIDI bridge can consume these events later without changing the tuner.
+`pedalctl state` reads the current pitch and queue depth. `pedalctl midi-events` drains the queue through the Unix socket. The queue is single-consumer: multiple pollers will split events. An external ALSA MIDI bridge can consume these events later without changing the tuner.
 
 The deterministic tuner is the release's note-event producer. ML note-on and
 pitch models have been removed from scope. The reusable queue keeps event

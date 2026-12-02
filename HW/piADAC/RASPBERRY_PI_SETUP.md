@@ -3,6 +3,10 @@
 Configured and checked on 2026-11-11: Raspberry Pi 3 Model B, Raspberry Pi OS
 Debian 13, kernel `6.18.50+rpt-rpi-v8`.
 
+The verification record below describes the November 11 deployment. The current
+product uses a unified build and `run-pedal.sh`; its December 2 startup and
+persistence changes have software test coverage and still need an on-Pi check.
+
 ## Hardware mapping
 
 The current `piADAC.kicad_pcb` connects the PCM1863 ADC and PCM5242 DAC as follows:
@@ -57,13 +61,13 @@ hw:CARD=sndrpihifiberry,DEV=0
 the repository's C runtime can use:
 
 ```sh
-./run-with-audio.sh --input plughw:CARD=sndrpihifiberry,DEV=0 \
+./run-pedal.sh --headless --input plughw:CARD=sndrpihifiberry,DEV=0 \
   --output plughw:CARD=sndrpihifiberry,DEV=0
 ```
 
-The previous `guitar-effect.service` still targets an iRig USB interface and is
-disabled. Enabling the audio board does not start the pedal engine or GPIO
-footswitch listener.
+The November 11 deployment's previous `guitar-effect.service` targeted an iRig USB interface and was
+disabled. Enabling the audio board alone does not start the pedal; the Riffline
+launcher starts the engine and available physical controllers.
 
 ### Configured Pi desktop launcher
 
@@ -72,9 +76,8 @@ On the Pi, `/home/pi/project2/run-pedal.sh` explicitly selects
 128-frame processing blocks, and input/output metering. Open **Riffline**
 from the desktop to launch the C engine and fullscreen native controls. The
 launcher restores the saved pedal chain; closing its UI saves the settings and
-stops the engine it started. It incrementally rebuilds the engine, bundled octave
-plugin, and native UI on each launch, so a source update takes effect on the next
-launch.
+stops the engine it started. The installer builds the engine, bundled Octave plugin, and native UI together.
+Normal launches use those binaries; run `./run-pedal.sh --rebuild` after a source update.
 
 Boot launch is installed for the `pi` desktop user with:
 
@@ -83,8 +86,8 @@ Boot launch is installed for the `pi` desktop user with:
 ```
 
 This installs the shortcut in `~/Desktop/Riffline.desktop`, the applications
-menu entry in `~/.local/share/applications/guitar-pedal.desktop`, and the login
-entry in `~/.config/autostart/guitar-pedal.desktop`. All point at the same checkout's
+menu entry in `~/.local/share/applications/riffline.desktop`, and the login
+entry in `~/.config/autostart/riffline.desktop`. All point at the same checkout's
 `run-pedal.sh`. Raspberry Pi OS's labwc desktop runs XDG autostart entries; with
 desktop automatic login configured, this starts the pedal after boot. The
 launcher waits up to 30 seconds for ADAC and prevents duplicate instances.
@@ -94,7 +97,8 @@ stereo hardware stream. The configured runtime was checked with both hardware
 directions open at 48000 Hz, S16_LE, two channels, 128-frame hardware periods,
 and 512-frame hardware buffers.
 
-Runtime logs: `/home/pi/.cache/ml-guitar-pedal/launcher.log`.
+Current runtime logs: `~/.local/state/riffline/launcher.log`. The November 11
+launcher used `/home/pi/.cache/ml-guitar-pedal/launcher.log`.
 Launcher backup: `/home/pi/.cache/ml-guitar-pedal/run-pedal.sh.before-adac-20261111-103502`.
 
 ## Mixer baseline
@@ -111,17 +115,18 @@ amixer -c sndrpihifiberry -- sset Digital -12dB unmute
 sudo alsactl store
 ```
 
-The native **AUDIO** button and browser **Audio** panel expose output level
+The native **AUDIO** button exposes output level
 (-60 to 0 dB), output mute, and ADC input gain (-12 to +32 dB). Rate, hardware
 period/buffer sizes, input selection, and microphone-bias status are shown for
-reference. These controls use ALSA's named mixer controls in the UI processes;
+reference. These controls use ALSA's named mixer controls in the native UI;
 they do not perform mixer I/O on the engine's audio thread. Clock, VCOM, raw
 register, and microphone-bias writes are not exposed.
 
-Changes save to `~/.config/ml-guitar-pedal/audio.json` (or under
+Changes save to `~/.config/riffline/audio.json` (or under
 `$XDG_CONFIG_HOME`) and restore on each desktop/boot launch. `pedal-audio state`
 prints the current interface settings; `pedal-audio restore` reapplies the saved
-levels. Input gain precedes the effects; increase it only while watching for
+levels. Existing `~/.config/ml-guitar-pedal/audio.json` remains a fallback
+when no Riffline audio settings exist. Input gain precedes the effects; increase it only while watching for
 clipping. Output level affects both output channels after processing.
 
 Playback now starts after two periods/blocks rather than waiting for the whole

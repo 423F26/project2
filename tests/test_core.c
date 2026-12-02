@@ -20,7 +20,7 @@ int main(void)
     assert(!engine_init(engine, 48000, 128, 1.1));
     assert(engine_init(engine, 48000, 128, 1));
     assert(engine->pedal_count == BUILTIN_COUNT);
-    const char *ids[] = {"overdrive", "fuzz", "delay", "tremolo", "chorus", "limiter"};
+    const char *ids[] = {"overdrive", "fuzz", "delay", "tremolo", "chorus", "limiter", "noise-gate"};
     for(size_t i = 0; i < BUILTIN_COUNT; ++i) assert(engine_find(engine, ids[i]) == &engine->pedals[i]);
     assert(engine_find(engine, "missing") == NULL);
     int16_t input[128] = {0}, output[128];

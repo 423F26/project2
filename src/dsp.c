@@ -16,8 +16,8 @@ static int16_t pcm16(double value)
 
 static void defaults(Pedal *pedal, PedalKind kind, int rate)
 {
-    static const char *ids[] = {"overdrive", "fuzz", "delay", "tremolo", "chorus", "limiter"};
-    static const char *names[] = {"Overdrive", "Fuzz", "Delay", "Tremolo", "Chorus", "Limiter"};
+    static const char *ids[] = {"overdrive", "fuzz", "delay", "tremolo", "chorus", "limiter", "noise-gate"};
+    static const char *names[] = {"Overdrive", "Fuzz", "Delay", "Tremolo", "Chorus", "Limiter", "Noise Gate"};
     memset(pedal, 0, sizeof(*pedal));
     pedal->kind = kind;
     pedal->sample_rate = rate;
@@ -46,6 +46,11 @@ static void defaults(Pedal *pedal, PedalKind kind, int rate)
         pedal->ceiling = -1;
         pedal->release = 80;
         pedal->limiter_gain = 1;
+    } else if(kind == NOISE_GATE) {
+        pedal->threshold = -45;
+        pedal->attack = 2;
+        pedal->hold = 50;
+        pedal->release = 100;
     }
     if(pedal->ring_size) pedal->ring = calloc(pedal->ring_size, sizeof(float));
 }
@@ -184,8 +189,14 @@ static double *builtin_field(Pedal *pedal, const char *name, int rate, Parameter
     } else if(strcmp(name, "depth") == 0 && (pedal->kind == TREMOLO || pedal->kind == CHORUS)) field = &pedal->depth;
     else if(strcmp(name, "ceiling") == 0 && pedal->kind == LIMITER) {
         field = &pedal->ceiling; minimum = -36; maximum = 0; step = 1;
-    } else if(strcmp(name, "release") == 0 && pedal->kind == LIMITER) {
+    } else if(strcmp(name, "release") == 0 && (pedal->kind == LIMITER || pedal->kind == NOISE_GATE)) {
         field = &pedal->release; minimum = 5; maximum = 1000; step = 10;
+    } else if(strcmp(name, "threshold") == 0 && pedal->kind == NOISE_GATE) {
+        field = &pedal->threshold; minimum = -80; maximum = 0; step = 1;
+    } else if(strcmp(name, "attack") == 0 && pedal->kind == NOISE_GATE) {
+        field = &pedal->attack; minimum = 1; maximum = 50; step = 1;
+    } else if(strcmp(name, "hold") == 0 && pedal->kind == NOISE_GATE) {
+        field = &pedal->hold; minimum = 0; maximum = 500; step = 10;
     }
     if(field) *info = (ParameterInfo){.value = *field, .minimum = minimum, .maximum = maximum,
                                     .step = step, .has_minimum = true, .has_maximum = true};
@@ -291,7 +302,12 @@ static void process_builtin(Engine *engine, Pedal *pedal, const int16_t *input, 
     const size_t size = pedal->ring_size;
     const double normalization = pedal->kind == OVERDRIVE ? tanh(pedal->drive) : 1;
     const double ceiling = pedal->kind == LIMITER ? pow(10, pedal->ceiling / 20) : 1;
-    const double release = pedal->kind == LIMITER ? exp(-1000 / (pedal->release * engine->rate)) : 0;
+    const double release = pedal->kind == LIMITER || pedal->kind == NOISE_GATE ?
+                           exp(-1000 / (pedal->release * engine->rate)) : 0;
+    const double threshold = pedal->kind == NOISE_GATE ? pow(10, pedal->threshold / 20) : 0;
+    const double attack = pedal->kind == NOISE_GATE ? exp(-1000 / (pedal->attack * engine->rate)) : 0;
+    const double detector_release = pedal->kind == NOISE_GATE ? exp(-100.0 / engine->rate) : 0;
+    const size_t hold_samples = pedal->kind == NOISE_GATE ? (size_t)lround(pedal->hold * engine->rate / 1000) : 0;
     size_t delay_samples = 0;
     if(pedal->kind == DELAY) {
         delay_samples = (size_t)lround(pedal->time * engine->rate / 1000);
@@ -347,6 +363,23 @@ static void process_builtin(Engine *engine, Pedal *pedal, const int16_t *input, 
             if(target < pedal->limiter_gain) pedal->limiter_gain = target;
             else pedal->limiter_gain = target + release * (pedal->limiter_gain - target);
             result = fmax(-ceiling, fmin(ceiling, dry * pedal->limiter_gain));
+            break;
+        }
+        case NOISE_GATE: {
+            // Peak detection, 6 dB hysteresis, and hold prevent chatter at zero crossings.
+            pedal->gate_envelope = fmax(fabs(dry), pedal->gate_envelope * detector_release);
+            if(pedal->gate_envelope >= threshold) {
+                pedal->gate_open = true;
+                pedal->gate_hold = hold_samples;
+            } else if(pedal->gate_open) {
+                if(pedal->gate_envelope >= threshold * .5) pedal->gate_hold = hold_samples;
+                else if(pedal->gate_hold) pedal->gate_hold--;
+                else pedal->gate_open = false;
+            }
+            double target = pedal->gate_open ? 1 : 0;
+            double coefficient = pedal->gate_open ? attack : release;
+            pedal->gate_gain = target + coefficient * (pedal->gate_gain - target);
+            result = dry * pedal->gate_gain;
             break;
         }
         case LV2: break;

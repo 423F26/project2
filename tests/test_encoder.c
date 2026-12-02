@@ -56,7 +56,8 @@ static void binding_tests(void)
     const char *parameters[][5] = {
         {"overdrive", "drive", "tone", "mix", "level"}, {"fuzz", "drive", "tone", "level", NULL},
         {"delay", "time", "feedback", "mix", NULL}, {"tremolo", "rate", "depth", NULL, NULL},
-        {"chorus", "rate", "depth", "mix", NULL}, {"limiter", "ceiling", "release", NULL, NULL}
+        {"chorus", "rate", "depth", "mix", NULL}, {"limiter", "ceiling", "release", NULL, NULL},
+        {"noise-gate", "threshold", "attack", "hold", "release"}
     };
     for(size_t i = 0; i < BUILTIN_COUNT; ++i) {
         Pedal *pedal = engine_find(engine, parameters[i][0]);

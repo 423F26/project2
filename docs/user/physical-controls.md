@@ -33,8 +33,8 @@ also shows whether the controller is offline or the assigned pedal is bypassed.
 An assigned pedal outside the active board can still have its settings changed,
 but it must be on the board to affect the sound.
 
-The browser settings panel has the same **Dial** and **Clear dial** controls,
-including for imported LV2 effects. Continuous controls use their declared
+Use `pedalctl encoder assign ID PARAMETER` and `pedalctl encoder clear`
+for imported LV2 effects. Continuous controls use their declared
 ranges; integer, toggle and enumerated LV2 controls use suitable steps. Octave
 pitch switches between down, original and up. Read-only output meters cannot
 be assigned.
@@ -48,7 +48,7 @@ restored on its next desktop/boot launch, after any saved LV2 plugins are loaded
 it when the UI closes. It releases the GPIO inputs on exit. A missing or busy
 GPIO device disables the physical controller without stopping audio; the
 settings footer reports **OFFLINE**. GPIO request errors appear in
-`~/.cache/ml-guitar-pedal/launcher.log`.
+`~/.local/state/riffline/launcher.log`.
 
 The decoder rejects invalid quadrature jumps and cancels contact bounce. It uses
 four valid edges per step by default, and a 30 ms stable interval for the button.
@@ -75,10 +75,10 @@ requests an output direction or writes the ADAC's I2C registers.
 
 ## CLI
 
-For the desktop launcher's default socket:
+For the running pedal:
 
 ```sh
-export PEDAL_CONTROL_SOCKET="$HOME/.cache/ml-guitar-pedal/control.sock"
+# The CLI uses the same default socket as the launcher.
 ./build/release/pedalctl encoder assign delay time
 ./build/release/pedalctl encoder turn 1
 ./build/release/pedalctl encoder press

@@ -2,6 +2,7 @@
 #include "socket_client.h"
 
 #include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -12,7 +13,16 @@
 const char *pedal_socket_path(void)
 {
     const char *path = getenv("PEDAL_CONTROL_SOCKET");
-    return path && *path ? path : "/run/guitar-effect.sock";
+    if(path && *path) return path;
+    static char fallback[4096];
+    const char *runtime = getenv("XDG_RUNTIME_DIR");
+    const char *cache = getenv("XDG_CACHE_HOME");
+    const char *home = getenv("HOME");
+    if(runtime && *runtime) snprintf(fallback, sizeof(fallback), "%s/riffline/control.sock", runtime);
+    else if(cache && *cache) snprintf(fallback, sizeof(fallback), "%s/riffline/control.sock", cache);
+    else if(home && *home) snprintf(fallback, sizeof(fallback), "%s/.cache/riffline/control.sock", home);
+    else snprintf(fallback, sizeof(fallback), "/tmp/riffline-%ld/control.sock", (long)getuid());
+    return fallback;
 }
 
 char *pedal_send(const char *command)

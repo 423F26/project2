@@ -1,59 +1,43 @@
-# LVGL touchscreen preview
+# Riffline touchscreen interface
 
-This native 800×480 LVGL preview shows the pedal board as an input-to-output signal path. It opens an SDL2 window on a Linux laptop. Mouse drags stand in for touchscreen drags.
+The native 800×480 LVGL/SDL2 interface is the Pi pedal's main control surface. It is built with the engine and bundled Octave plugin by the root CMake project.
 
-On the ADAC-equipped Raspberry Pi, run `./scripts/install-pi-desktop.sh --autostart`
-from the repository root to install **Riffline** on the desktop and launch it
-after automatic desktop login. Both entries use `run-pedal.sh`, which builds the
-current sources, selects ADAC for capture/playback, restores the saved pedal
-settings, and opens the native UI fullscreen. Escape closes it. Use
-`./run-pedal.sh --preview --windowed` for an audio-free window, or
-`./run-pedal.sh --check` to build and check ADAC without opening the UI.
-
-## Build and run on a laptop
-
-Install C and C++ compilers, CMake, and SDL2 development files (`libsdl2-dev` on Debian/Raspberry Pi OS). CMake downloads the pinned LVGL v9.6.0 source on the first build.
-
-```bash
-cmake -S lvgl_ui -B build/lvgl -DCMAKE_BUILD_TYPE=Release
-cmake --build build/lvgl -j 4
-./build/lvgl/pedal-lvgl
+```sh
+./scripts/build-pedal.sh
+./run-pedal.sh
 ```
 
-The default demo mode needs no guitar interface or audio process. Open **PEDAL LIBRARY** to add Overdrive, Fuzz, Delay, Tremolo, Chorus, Limiter, and Octave. The active board fits all seven pedals. Drag a pedal across the board to reorder it, or drag it down to remove it. Tap its cog to edit its controls. The **SIGNAL ON/BYPASSED** button bypasses the chain, and **MIX** blends it with the clean signal. Close the window to exit.
+Use `./scripts/install-pi-desktop.sh --autostart` for a desktop shortcut and launch at desktop login. The first build fetches pinned LVGL v9.6.0 sources. Launches use the built product; `./run-pedal.sh --rebuild` rebuilds source changes. See the [README](../README.md) for dependencies.
 
-## Connect to the running pedal
+## Preview and connect
 
-On the same machine as `pedal-engine`, start the UI with:
-
-```bash
-./build/lvgl/pedal-lvgl --live
+```sh
+./run-pedal.sh --preview --windowed
+./run-pedal.sh --device plughw:1,0 --windowed
+./run-pedal.sh --tuner
+./run-pedal.sh --audio-settings
 ```
 
-It reads and changes the existing `/run/guitar-effect.sock` control interface. The UI shows **PEDAL DISCONNECTED** if the effect process is unavailable. The audio backend follows the active chain from left to right and crossfades when its order or a pedal setting changes.
+Preview mode uses local demonstration settings and needs no audio device. For a separately running engine, `./build/release/pedal-lvgl --live` connects to the shared default Unix socket. `PEDAL_CONTROL_SOCKET` overrides its path. A disconnected engine produces **PEDAL DISCONNECTED** in the status bar.
 
-The native UI includes the bundled Octave effect and per-pedal bypass controls.
-Other loaded LV2 effects are available through the browser UI and CLI. The graph
-is a serial path: input → active pedals → output. The SDL2 display and touch input
-backend has been deployed on the Pi's graphical desktop.
+## Board and controls
 
-## Tuner and limiter
+Open **PEDAL LIBRARY** to add Overdrive, Fuzz, Delay, Tremolo, Chorus, Limiter, Noise Gate, and Octave. The board fits all eight pedals. Drag to reorder, or drag a pedal down to remove it. Tap its cog for settings and its LED for per-pedal bypass. **SIGNAL ON/BYPASSED** toggles the whole chain; **MIX** blends it with clean input. Escape or the exit button closes the product and saves its session.
 
-The physical encoder on BCM GPIO23/24 can control any pedal parameter. Open a
-pedal's settings and tap **DIAL** beside a parameter; press the GPIO25 button to
-bypass or un-bypass that pedal. **CLEAR DIAL** removes the assignment. See the
-[physical controls guide](../docs/user/physical-controls.md) for wiring, steps,
-startup, and calibration.
+The physical encoder on BCM GPIO23/24 changes the parameter selected with **DIAL**. Its GPIO25 button bypasses the assigned pedal; **CLEAR DIAL** removes the assignment. See [physical controls](../docs/user/physical-controls.md).
 
-Tap **TUNER** beside **AUDIO** to see the clean input note, frequency and cents
-relative to A4 = 440 Hz. The display refreshes five times per second while open.
-Tracking can be switched off independently; opening the tuner keeps audio playing.
-`./run-pedal.sh --tuner` opens directly to this panel.
+Other installed LV2 effects use the CLI. The native UI marks an unsupported LV2 chain **USE CLI FOR LV2 CHAIN**, protecting its order from edits made through the eight-pedal view.
 
-Add **LIMITER** from the library and drag it to the end of the board for output
-peak control. Its ceiling ranges from -36 to 0 dBFS (default -1 dBFS), and release
-from 5 to 1000 ms (default 80 ms). Attack is immediate, with no lookahead buffer
-or makeup gain. Once the normal 10 ms control crossfade completes, processed
-samples respect the ceiling. It cannot undo clipping in an earlier pedal or in
-the ADC, and does not remove hum.
-Global bypass or a dry mix can pass peaks above the limiter ceiling.
+## Tuner and audio
+
+**TUNER** displays note, frequency, and cents relative to A4 = 440 Hz. It shows numeric frequency (for example `440.0 Hz`) and pitch offset (for example `12.3 cents FLAT` or `17.4 cents SHARP`). Readings within 5 cents also show **IN TUNE**. It refreshes five times per second while open. Tracking can be switched off independently; tuning keeps audio playing.
+
+**AUDIO** controls ADAC output volume, mute, and input gain and persists changes. These hardware settings are separate from pedal levels and the global mix.
+
+The Limiter ceiling ranges from -36 to 0 dBFS (default -1 dBFS), and release from 5 to 1000 ms (default 80 ms). Attack is immediate, with no lookahead buffer or makeup gain. Once the normal 10 ms control crossfade completes, processed samples respect the ceiling. Global bypass or a dry mix can pass peaks above it. The limiter cannot undo earlier clipping or remove hum.
+
+The Noise Gate has threshold (-80 to 0 dBFS), attack (1–50 ms), hold (0–500 ms), and release (5–1000 ms) controls. Start with its -45 dBFS threshold and raise it just above idle noise. Lower thresholds preserve softer notes. Place it before drive and time-based effects to quiet gaps without cutting echo tails.
+
+## Verification
+
+The root CTest suite runs the native interface against a no-audio engine with SDL's dummy video driver, checking the eight-pedal layout, bypass, Octave, Limiter, Noise Gate settings, numeric tuner frequency and flat/sharp offsets, and encoder assignment. Actual touchscreen, display, audio, and GPIO behavior still need verification on the Pi.

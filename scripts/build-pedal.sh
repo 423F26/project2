@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# Incremental builds ensure launchers use the source in this checkout.
+# Build the complete product in one CMake tree; headless is for diagnostics/CI.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-jobs="${PEDAL_BUILD_JOBS:-2}"
-cmake -S "$root" -B "$root/build/release" -DCMAKE_BUILD_TYPE=Release
-cmake --build "$root/build/release" --parallel "$jobs" \
-    --target pedal-engine pedalctl pedal-web pedal-footswitch pedal-encoder pedal-octave pedal-audio
-cmake -S "$root/lvgl_ui" -B "$root/build/lvgl" -DCMAKE_BUILD_TYPE=Release \
+ui=ON
+case "${1:-}" in
+    '') ;;
+    --headless) ui=OFF ;;
+    *) echo "Usage: $0 [--headless]" >&2; exit 2 ;;
+esac
+[[ $# -le 1 ]] || exit 2
+build_dir="${RIFFLINE_BUILD_DIR:-$root/build/release}"
+cmake -S "$root" -B "$build_dir" -DCMAKE_BUILD_TYPE=Release -DRIFFLINE_BUILD_UI="$ui" \
     -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
-cmake --build "$root/build/lvgl" --parallel "$jobs" --target pedal-lvgl
+cmake --build "$build_dir" --parallel "${PEDAL_BUILD_JOBS:-2}"

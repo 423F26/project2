@@ -120,12 +120,13 @@ json_object *audio_settings_read(void)
     return result;
 }
 
-static bool config_path(char *path, size_t size)
+static bool config_path(char *path, size_t size, bool legacy)
 {
     const char *config = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
     int count;
-    if(config && *config) count = snprintf(path, size, "%s/ml-guitar-pedal", config);
-    else if(home && *home) count = snprintf(path, size, "%s/.config/ml-guitar-pedal", home);
+    const char *name = legacy ? "ml-guitar-pedal" : "riffline";
+    if(config && *config) count = snprintf(path, size, "%s/%s", config, name);
+    else if(home && *home) count = snprintf(path, size, "%s/.config/%s", home, name);
     else return false;
     return count >= 0 && (size_t)count + strlen("/audio.json.tmp-2147483647") < size;
 }
@@ -133,7 +134,7 @@ static bool config_path(char *path, size_t size)
 static bool save_levels(snd_mixer_t *mixer, char *error, size_t size)
 {
     char directory[PATH_MAX], path[PATH_MAX + 64], temporary[PATH_MAX + 64];
-    if(!config_path(directory, sizeof(directory))) return fail(error, size, "No audio settings directory");
+    if(!config_path(directory, sizeof(directory), false)) return fail(error, size, "No audio settings directory");
     /* XDG_CONFIG_HOME's parent normally exists; create the default .config too. */
     char *slash = strrchr(directory, '/');
     if(slash) { *slash = '\0'; if(mkdir(directory, 0700) && errno != EEXIST) return fail(error, size, "Cannot create config directory"); *slash = '/'; }
@@ -179,9 +180,13 @@ bool audio_settings_apply(json_object *settings, char *error, size_t size)
 bool audio_settings_restore(char *error, size_t size)
 {
     char path[PATH_MAX];
-    if(!config_path(path, sizeof(path))) return fail(error, size, "No audio settings directory");
+    if(!config_path(path, sizeof(path), false)) return fail(error, size, "No audio settings directory");
     strcat(path, "/audio.json");
-    if(access(path, F_OK) && errno == ENOENT) return true;
+    if(access(path, F_OK) && errno == ENOENT) {
+        if(!config_path(path, sizeof(path), true)) return fail(error, size, "No audio settings directory");
+        strcat(path, "/audio.json");
+        if(access(path, F_OK) && errno == ENOENT) return true;
+    }
     json_object *saved = json_object_from_file(path);
     bool ok = saved && apply(saved, false, error, size);
     if(!saved) fail(error, size, "Could not read saved audio settings");

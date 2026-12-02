@@ -3,17 +3,21 @@
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 autostart=false
+remove_autostart=false
 case "${1:-}" in
     '') ;;
     --autostart) autostart=true ;;
-    *) echo "Usage: $0 [--autostart]" >&2; exit 2 ;;
+    --no-autostart) remove_autostart=true ;;
+    *) echo "Usage: $0 [--autostart | --no-autostart]" >&2; exit 2 ;;
 esac
-[[ $# -le 1 ]] || { echo "Usage: $0 [--autostart]" >&2; exit 2; }
+[[ $# -le 1 ]] || { echo "Usage: $0 [--autostart | --no-autostart]" >&2; exit 2; }
+[[ $EUID -ne 0 ]] || { echo 'Run the installer as the Pi desktop user, without sudo.' >&2; exit 1; }
+"$root/scripts/build-pedal.sh"
 desktop_dir=$(xdg-user-dir DESKTOP 2>/dev/null || true)
 if [[ -z "$desktop_dir" || "$desktop_dir" == "$HOME" ]]; then desktop_dir="$HOME/Desktop"; fi
 applications_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 autostart_dir="${XDG_CONFIG_HOME:-$HOME/.config}/autostart"
-python3 - "$root" "$desktop_dir" "$applications_dir" "$autostart_dir" "$autostart" <<'PY'
+python3 - "$root" "$desktop_dir" "$applications_dir" "$autostart_dir" "$autostart" "$remove_autostart" <<'PY'
 from pathlib import Path
 import sys
 
@@ -29,9 +33,9 @@ text = '\n'.join(
     'Path=' + str(root).replace('\\', '\\\\') if line.startswith('Path=') else line
     for line in text.splitlines()
 ) + '\n'
-destinations = [desktop / 'Riffline.desktop', applications / 'guitar-pedal.desktop']
+destinations = [desktop / 'Riffline.desktop', applications / 'riffline.desktop']
 if sys.argv[5] == 'true':
-    destinations.append(autostart / 'guitar-pedal.desktop')
+    destinations.append(autostart / 'riffline.desktop')
 for destination in destinations:
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(text)
@@ -40,8 +44,15 @@ for destination in destinations:
 # PCManFM displays the desktop filename even when the entry has a new Name.
 # Remove only the older shortcut generated for this exact launcher.
 legacy = desktop / 'Guitar Pedal.desktop'
-if legacy.is_file() and 'Exec="' + escaped + '"' in legacy.read_text().splitlines():
-    legacy.unlink()
+old_entries = [legacy, applications / 'guitar-pedal.desktop']
+if sys.argv[5] == 'true' or sys.argv[6] == 'true':
+    old_entries.append(autostart / 'guitar-pedal.desktop')
+if sys.argv[6] == 'true':
+    old_entries.append(autostart / 'riffline.desktop')
+for entry in old_entries:
+    if entry.is_file() and 'Exec="' + escaped + '"' in entry.read_text().splitlines():
+        entry.unlink()
+        print('Removed:', entry)
 PY
 if command -v gio >/dev/null; then
     gio set "$desktop_dir/Riffline.desktop" metadata::trusted true 2>/dev/null || true

@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "pedal.h"
+#include "socket_client.h"
 
 #include <alsa/asoundlib.h>
 #include <alloca.h>
@@ -18,8 +19,6 @@
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
-
-#define DEFAULT_SOCKET "/run/guitar-effect.sock"
 
 static volatile sig_atomic_t running = 1;
 
@@ -115,6 +114,7 @@ static json_object *settings(const Pedal *pedal)
     if(pedal->kind == TREMOLO) { SET(rate); SET(depth); }
     if(pedal->kind == CHORUS) { SET(rate); SET(depth); SET(mix); }
     if(pedal->kind == LIMITER) { SET(ceiling); SET(release); }
+    if(pedal->kind == NOISE_GATE) { SET(threshold); SET(attack); SET(hold); SET(release); }
     if(strcmp(pedal->id, "octave") == 0) { SET(mix); }
 #undef SET
     if(pedal->kind == LV2)
@@ -525,8 +525,7 @@ static bool audio_loop(Engine *engine, const char *input_device, const char *out
 int main(int argc, char **argv)
 {
     const char *input_arg = NULL, *output_arg = NULL;
-    const char *socket_path = getenv("PEDAL_CONTROL_SOCKET");
-    if(!socket_path || !*socket_path) socket_path = DEFAULT_SOCKET;
+    const char *socket_path = pedal_socket_path();
     const char *uris[MAX_ACTIVE];
     size_t uri_count = 0;
     int rate = 48000;

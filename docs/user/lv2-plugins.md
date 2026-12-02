@@ -8,6 +8,16 @@ The engine accepts compatible mono in/mono out LV2 audio effects with supported 
 ./build/release/pedal-engine --list-lv2
 ```
 
-Start the engine and browser as described in the [README](../../README.md). Open **Pedal library → Import effect**, search the installed effects, and choose **Import**. The effect appears in the library. Add it to the board to hear it; use its settings control to change its LV2 control ports. You can also use `pedalctl lv2-list` and `pedalctl lv2-load URI` while the engine runs.
+Start the engine as described in the [README](../../README.md), and set `PEDAL_CONTROL_SOCKET` in your terminal to its socket path. List and load installed effects with:
+
+```sh
+./build/release/pedalctl lv2-list
+./build/release/pedalctl lv2-load 'PLUGIN_URI'
+./build/release/pedalctl state
+```
+
+Replace `PLUGIN_URI` with a URI from the list. Loading makes the effect available; it does not add it to the active board. The returned state identifies its pedal ID, settings, and control ranges. Use that ID with `pedalctl board ID,ID` to set the full ordered chain, and `pedalctl config ID SYMBOL VALUE` to adjust an input control.
+
+The native UI supports the built-in effects and bundled Octave plugin. Chains containing other LV2 effects must be edited through the CLI; the native UI reports **USE CLI FOR LV2 CHAIN**.
 
 Plugin availability and compatibility vary by plugin. Restart the engine after installing a new bundle so Lilv scans it. Test a newly installed effect at a safe output level.

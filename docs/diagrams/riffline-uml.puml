@@ -1,5 +1,5 @@
 @startuml
-title Riffline C data model — implementation reviewed 2026-11-16
+title Riffline C data model — implementation reviewed 2026-12-02
 left to right direction
 skinparam classAttributeIconSize 0
 skinparam shadowing false
@@ -7,7 +7,7 @@ skinparam shadowing false
 class Engine <<C struct>> {
   rate : int
   block : size_t
-  pedals[38] : Pedal
+  pedals[39] : Pedal
   active[32] : size_t
   previous[32] : Pedal
   midi : MidiQueue
@@ -55,7 +55,7 @@ class MidiEvent <<C struct>> {
   status, data1, data2 : uint8_t
 }
 
-Engine "1" *-- "0..38" Pedal : pedal library
+Engine "1" *-- "0..39" Pedal : pedal library
 Engine "1" *-- "0..32" Pedal : previous chain snapshot
 Engine "1" *-- "1" Tuner
 Engine "1" *-- "1" MidiQueue

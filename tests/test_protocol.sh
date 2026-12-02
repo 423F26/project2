@@ -2,13 +2,10 @@
 set -euo pipefail
 engine=$1
 control=$2
-web=$3
-encoder=$4
+encoder=$3
 tmp=$(mktemp -d)
 engine_pid=
-web_pid=
 cleanup() {
-  if [[ -n $web_pid ]]; then kill "$web_pid" 2>/dev/null || true; wait "$web_pid" 2>/dev/null || true; fi
   if [[ -n $engine_pid ]]; then kill "$engine_pid" 2>/dev/null || true; wait "$engine_pid" 2>/dev/null || true; fi
   rm -rf "$tmp"
 }
@@ -59,6 +56,13 @@ if "$control" encoder press >"$tmp/invalid" 2>&1; then exit 1; fi
 "$control" config limiter ceiling -6 | jq -e '.settings.limiter.ceiling == -6'
 "$control" config limiter release 120 | jq -e '.settings.limiter.release == 120'
 if "$control" config limiter ceiling 1 >"$tmp/invalid" 2>&1; then exit 1; fi
+"$control" board noise-gate,limiter | jq -e '.pedals == ["noise-gate","limiter"] and .settings["noise-gate"].threshold == -45'
+"$control" config noise-gate threshold -50 | jq -e '.settings["noise-gate"].threshold == -50'
+"$control" config noise-gate attack 4 | jq -e '.settings["noise-gate"].attack == 4'
+"$control" config noise-gate hold 80 | jq -e '.settings["noise-gate"].hold == 80'
+"$control" config noise-gate release 150 | jq -e '.settings["noise-gate"].release == 150'
+if "$control" config noise-gate threshold -81 >"$tmp/invalid" 2>&1; then exit 1; fi
+"$control" state | jq -e '.settings["noise-gate"].threshold == -50'
 "$control" board fuzz,delay | jq -e '.pedals == ["fuzz","delay"]'
 "$control" config delay time 450 | jq -e '.settings.delay.time == 450'
 "$control" bypass fuzz on | jq -e '.available.fuzz.bypassed == true and .pedals == ["fuzz","delay"]'
@@ -85,49 +89,14 @@ if "$control" amount 1.1 >"$tmp/invalid" 2>&1; then exit 1; fi
 "$control" clean | grep -qx clean
 "$control" state | jq -e '.enabled == false'
 "$control" effect | grep -qx effect
-port=$((20000 + RANDOM % 30000))
-"$web" --port "$port" --html "$(dirname "$0")/../web/index.html" >"$tmp/web.log" 2>&1 &
-web_pid=$!
-for i in {1..100}; do curl -fsS "http://127.0.0.1:$port/api/state" >"$tmp/state" 2>/dev/null && break; sleep .02; done
-jq -e '.pedals == []' "$tmp/state"
-curl -fsS "http://127.0.0.1:$port/" >"$tmp/page"
-grep -q 'Import effect' "$tmp/page"
-curl -fsS "http://127.0.0.1:$port/api/audio" | jq -e '.available | type == "boolean"'
-curl -fsS -H 'Content-Type: application/json' -d '{"pedal":"limiter","parameter":"release"}' "http://127.0.0.1:$port/api/encoder" | jq -e '.encoder.pedal == "limiter" and .encoder.parameter == "release"'
-curl -fsS -H 'Content-Type: application/json' -d '{"clear":true}' "http://127.0.0.1:$port/api/encoder" | jq -e '.encoder.pedal == null'
-for payload in '{"clear":"true"}' '{"clear":false}' '{"pedal":"fuzz","parameter":"missing"}' '{"pedal":"fuzz","parameter":"drive extra"}'; do
-    code=$(curl -sS -o "$tmp/rejected" -w '%{http_code}' -H 'Content-Type: application/json' -d "$payload" "http://127.0.0.1:$port/api/encoder")
-    [[ $code == 400 ]]
-done
-curl -fsS -H 'Content-Type: application/json' -d '{"pedal":"limiter","setting":"ceiling","value":-3}' "http://127.0.0.1:$port/api/config" | jq -e '.settings.limiter.ceiling == -3'
-for payload in '{}' '{"volume_db":1}' '{"volume_db":"0"}' '{"muted":1}' '{"mic_bias":true}' '{"register":2}'; do
-  code=$(curl -sS -o "$tmp/rejected" -w '%{http_code}' -H 'Content-Type: application/json' -d "$payload" "http://127.0.0.1:$port/api/audio")
-  [[ $code == 400 ]]
-done
-curl -fsS -H 'Content-Type: application/json' -d '{"pedals":["chorus","tremolo"]}' "http://127.0.0.1:$port/api/board" | jq -e '.pedals == ["chorus","tremolo"]'
-curl -fsS -H 'Content-Type: application/json' -d '{"pedal":"chorus","bypassed":true}' "http://127.0.0.1:$port/api/bypass" | jq -e '.available.chorus.bypassed == true and .pedals == ["chorus","tremolo"]'
-curl -fsS -H 'Content-Type: application/json' -d '{"pedal":"chorus","bypassed":false}' "http://127.0.0.1:$port/api/bypass" | jq -e '.available.chorus.bypassed == false'
-for payload in '{"pedal":"missing","bypassed":true}' '{"pedal":"chorus","bypassed":1}' '{"pedal":"chorus","bypassed":"false"}'; do
-  code=$(curl -sS -o "$tmp/rejected" -w '%{http_code}' -H 'Content-Type: application/json' -d "$payload" "http://127.0.0.1:$port/api/bypass")
-  [[ $code == 400 ]]
-done
-curl -fsS -H 'Content-Type: application/json' -d '{"enabled":false}' "http://127.0.0.1:$port/api/mode" | jq -e '.enabled == false'
-curl -fsS "http://127.0.0.1:$port/api/lv2" | jq -e 'any(.plugins[]; .uri == "https://example.org/c-pedal/test-gain")'
-curl -fsS "http://127.0.0.1:$port/api/midi" | jq -e '.events == []'
-curl -fsS -H 'Content-Type: application/json' -d '{"enabled":false}' "http://127.0.0.1:$port/api/tuner" | jq -e '.tuner.enabled == false'
-curl -fsS -H 'Content-Type: application/json' -d '{"enabled":true}' "http://127.0.0.1:$port/api/tuner" | jq -e '.tuner.enabled == true'
-curl -fsS -H 'Content-Type: application/json' -d '{"amount":0.4}' "http://127.0.0.1:$port/api/amount" | jq -e '(.amount - 0.4 | abs) < 0.000001'
-curl -fsS -H 'Content-Type: application/json' -d '{"pedal":"chorus","setting":"mix","value":0.2}' "http://127.0.0.1:$port/api/config" | jq -e '(.settings.chorus.mix - 0.2 | abs) < 0.000001'
-for payload in '{"pedals":["chorus","chorus"]}' '{"pedals":["missing"]}'; do
-  code=$(curl -sS -o "$tmp/rejected" -w '%{http_code}' -H 'Content-Type: application/json' -d "$payload" "http://127.0.0.1:$port/api/board")
-  [[ $code == 400 ]]
-done
-code=$(curl -sS -o "$tmp/rejected" -w '%{http_code}' -H 'Content-Type: application/json' -d '{"amount":2}' "http://127.0.0.1:$port/api/amount")
-[[ $code == 400 ]]
-code=$(curl -sS -o "$tmp/rejected" -w '%{http_code}' -H 'Content-Type: application/json' -d '{"pedal":"chorus","setting":"mix","value":2}' "http://127.0.0.1:$port/api/config")
-[[ $code == 400 ]]
-curl -fsS "http://127.0.0.1:$port/api/state" | jq -e '.pedals == ["chorus","tremolo"] and (.amount - 0.4 | abs) < 0.000001 and (.settings.chorus.mix - 0.2 | abs) < 0.000001'
 
-curl -fsS -H 'Content-Type: application/json' -d '{"uri":"https://example.org/c-pedal/test-gain"}' "http://127.0.0.1:$port/api/import" | jq -e '.available["lv2-1"].settings.gain == 0.5'
-curl -fsS -H 'Content-Type: application/json' -d '{"pedals":["lv2-1"]}' "http://127.0.0.1:$port/api/board" | jq -e '.pedals == ["lv2-1"]'
-curl -fsS -H 'Content-Type: application/json' -d '{"pedal":"lv2-1","setting":"gain","value":0.25}' "http://127.0.0.1:$port/api/config" | jq -e '(.settings["lv2-1"].gain - 0.25 | abs) < 0.000001'
+# Exercise imported effects through the same socket used by the native UI.
+"$control" lv2-load https://example.org/c-pedal/test-gain | jq -e '.available["lv2-1"].settings.gain == 0.5'
+"$control" board lv2-1 | jq -e '.pedals == ["lv2-1"]'
+"$control" config lv2-1 gain 0.25 | jq -e '(.settings["lv2-1"].gain - 0.25 | abs) < 0.000001'
+"$control" encoder assign lv2-1 gain | jq -e '.encoder.pedal == "lv2-1" and .encoder.parameter == "gain"'
+"$control" bypass lv2-1 on | jq -e '.available["lv2-1"].bypassed == true'
+for arguments in 'config lv2-1 gain 2' 'board lv2-1,lv2-1' 'board missing'; do
+    if "$control" $arguments >"$tmp/invalid" 2>&1; then exit 1; fi
+done
+"$control" state | jq -e '.pedals == ["lv2-1"] and (.settings["lv2-1"].gain - 0.25 | abs) < 0.000001 and .available["lv2-1"].bypassed == true'

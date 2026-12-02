@@ -1,41 +1,20 @@
-# Agile progress
+# Final product record
 
-The [project backlog](project-backlog.xlsx), [sprint backlog](sprint-backlog.xlsx),
-and [burndown](burndown.xlsx) were reviewed on **2026-11-16** against the current
-C runtime, the November 11 Pi deployment record, and the November 13 user
-testing report. The release now focuses on deterministic DSP and pitch
-detection, LV2 effects, native/browser controls, session restore, and physical
-controls. ML training, inference, and gesture assistance have been removed.
+**Product review: December 2, 2026.** Riffline's final software product is a native Raspberry Pi guitar pedal: one build and launcher, seven built-in effects plus bundled Octave, a numeric flat/sharp tuner, saved sessions, ADAC mixer controls, and local CLI/GPIO control. The HTTP server and browser interface have been removed.
 
-| Acceptance status | Items | Meaning |
+The [project backlog](project-backlog.xlsx), [final delivery record](sprint-backlog.xlsx), and [burndown](burndown.xlsx) now describe delivered behavior and the final acceptance position. The sprint workbook retains the original course milestones as a separate historical schedule. Those dates do not establish product acceptance.
+
+| Final disposition | Items | Meaning |
 | --- | ---: | --- |
-| Done | 7 | P01, P02, P09, P26, P31, P32, P33 have recorded platform, digital-streaming, or software acceptance evidence. |
-| In progress | 19 | Implementation, deployment checks, or feedback exist; remaining acceptance checks are recorded. |
-| Planned | 10 | Acceptance work is still to be completed. |
-| Removed | 4 | P06, P07, P08, P25 retain the original ML outcomes for traceability and are excluded from active scope. |
+| Done | 14 | Delivered and supported by software checks or the recorded Pi baseline. |
+| Verification pending | 19 | Hardware, assembly, analogue performance, accessibility, or player acceptance lacks a final record. These checks remain visible alongside the delivered software. |
+| Deferred | 4 | P18 enclosure, P24 sub-10 ms optimization, P36 harder-overdrive comparison, and P39 waveform are outside this final software baseline. |
+| Removed | 4 | P06, P07, P08, and P25 retain the retired ML requirements for traceability. |
 
-The original 30 outcomes plus ten additions minus four removals give **36 active
-outcomes**, with **29 open as of 2026-11-16**. The added outcomes cover the tuner,
-internal MIDI, LV2/Octave, encoder, and user-test follow-up. See the
-[scope and acceptance review](scope-review.md) for the decisions, evidence, and
-proposed phase counts. Removed work is separate from accepted work.
+The 30 original outcomes plus 11 additions give **41 recorded outcomes**. Removing four ML outcomes and deferring four items leaves **33 release outcomes: 14 delivered and 19 awaiting verification**. Scope reduction is kept separate from completion. P41 records the new Noise Gate; the tuner display correction is part of P31.
 
-Both backlogs include start, target-finish, and completion dates. The burndown
-shows original-scope progress through November 13 and a current-scope plan
-starting November 16. Remaining work runs through S6–S10; future actuals stay
-blank until that work is completed.
+All **11 CTest suites pass** for the reviewed software, including native eight-pedal controls, exact numeric tuner labels, gate DSP at multiple rates, session recovery, and launcher supervision. The strict documentation build passes. See [scope and acceptance](scope-review.md), [build and tests](../dev/development.md), and the [release audit and recovery guide](../dev/release.md).
 
-Key next checks are sustained Pi audio with recovery counts, audible bypass and
-output levels, GPIO/encoder operation, combined-control endurance, restart
-restore, and measured analogue round-trip latency. The 30 ms release target and
-January 15, 2027 target for the 10 ms goal remain distinct. ADAC digital
-streaming and desktop startup have recorded checks; final analogue and
-electrical validation remain open.
-User-test follow-up covers noise, harder overdrive, pedal-state visibility,
-color accessibility, the requested waveform, and the incomplete client session.
+The final software record does not assert unperformed device tests. Remaining acceptance covers a sustained assembled-Pi run, audible switching, touch and physical controls, power behavior, controlled audio measurements, the 30 ms analogue round-trip target, hardware-library/export consistency, and focused player/accessibility checks. The November 11 Pi deployment and November 13 player feedback remain source evidence; neither is relabeled as a December 2 hardware test.
 
-Update an item to **Done** only when its acceptance evidence is recorded. Keep
-the same status and evidence in both backlogs. Update the burndown's accepted
-count and dated review after acceptance; record scope changes separately.
-Owners remain blank until assigned. The [release roadmap](../dev/roadmap.md)
-summarizes the current product direction.
+Aiden Bellcock is the hardware lead and Blake Sigmundstad the software lead, following the recorded team roles. Cross-system and player checks are assigned to the team. Completion dates are present only for delivered outcomes with evidence; December 2 in the review column is a review date.

@@ -5,3 +5,4 @@
 - [Live audio](live-audio.md)
 - [Internal MIDI API](midi-api.md)
 - [Release roadmap](roadmap.md)
+- [Release audit and recovery](release.md)

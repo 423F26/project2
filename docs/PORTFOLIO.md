@@ -4,9 +4,9 @@
 **Course:** ESOF 423  
 **Semester:** Fall 2026  
 **Team members:** Aiden Bellcock, Blake Sigmundstad  
-**Status:** Draft
+**Status:** Final software product
 
-**Scope reviewed:** November 16, 2026. The current product uses deterministic
+**Scope reviewed:** December 2, 2026. The current product uses deterministic
 audio processing. Machine learning, model training, and gesture assistance have
 been removed from the release scope.
 
@@ -14,8 +14,8 @@ been removed from the release scope.
 
 Riffline is a Raspberry Pi guitar pedal board. Its C engine processes 
 live audio through an adjustable effect chain, supports LV2 plugins, and
-provides a deterministic tuner and a native touchscreen interface. The six
-built-in effects are Overdrive, Fuzz, Delay, Tremolo, Chorus, and Limiter;
+provides a deterministic tuner and a native touchscreen interface. The seven
+built-in effects are Overdrive, Fuzz, Delay, Tremolo, Chorus, Limiter, and Noise Gate;
 the bundled Octave effect uses the LV2 plugin path.
 
 **Working specifications:** capture and play guitar audio; add, reorder, bypass, 
@@ -31,23 +31,20 @@ acceptance remain open in the
 
 ## 2. Teamwork
 
-[Describe how the team divided work, coordinated changes, and handled problems.]
+Aiden led hardware development and contributed to software. Blake led software development. The shared interface is documented through the GPIO mapping, audio configuration and native application controls.
 
-| Member | Primary contributions | Share of total project time |
-| --- | --- | --- |
-| Aiden Bellcock    | [Primary Hardware Developer, with some software contriubtions] | [50%] |
-| Blake Sigmundstad | [Primary Software Developer] | [50%] |
+| Member | Primary contribution |
+| --- | --- |
+| Aiden Bellcock | Hardware development and supporting software work. |
+| Blake Sigmundstad | Audio engine, native UI, controls, startup and software verification. |
 
 ## 3. Design pattern
 
-The **Adapter** pattern appears in [`src/web.c`](https://github.com/423F26/project2/blob/main/src/web.c), 
-in `command_for()` and its caller, `handle()`. It translates browser 
-HTTP/JSON requests into the engine's Unix socket commands. For example, 
-the `/api/config` branch constructs this command:
+The **Adapter** pattern appears in [`src/footswitch.c`](https://github.com/423F26/project2/blob/main/src/footswitch.c). It reads GPIO edge events from `gpiomon` and translates each press into an engine command:
 
-<mark><code>snprintf(buffer, sizeof(buffer), "config %s %s %.9g", pedal, setting, value);</code></mark>
+<mark><code>char *reply = pedal_send("toggle");</code></mark>
 
-The caller sends it through `pedal_send()`. This lets browser controls reuse the engine protocol also used by other clients, keeping HTTP handling out of the audio engine. [Confirm this matches the team's reason for the design.]
+This lets physical input reuse the same Unix socket protocol as the CLI and encoder, keeping GPIO monitoring outside the audio engine.
 
 ## 4. Technical writing
 
@@ -62,7 +59,7 @@ and accessibility; the client test remains incomplete.
 ## 5. UML
 
 The following UML class diagram documents the implemented C data structures as
-reviewed on **November 16, 2026**. Operations listed in each box are C functions
+reviewed on **December 2, 2026**. Operations listed in each box are C functions
 that take the corresponding structure as an argument. Filled diamonds show
 owned, embedded storage; the open arrow shows the tuner's reference to the
 engine-owned MIDI queue. Multiplicities show populated entries within fixed
@@ -74,7 +71,7 @@ The engine owns the pedal library, an ordered board of indices, a previous-board
 snapshot for crossfades, the deterministic tuner, and its MIDI queue. A pedal
 holds built-in effect state or an LV2 instance and its control ports. The tuner
 analyzes dry input before the effect chain and writes note events to the shared
-queue. Browser, CLI, native UI, and physical controls use the engine's local
+queue. CLI, native UI, and physical controls use the engine's local
 command interface; see [architecture](dev/architecture.md) for the process
 boundaries and the diagram's editable source.
 
@@ -91,8 +88,9 @@ measured performance.
 
 The repository's [backlogs and burndown](agile/README.md) record an iterative,
 agile approach with course checkpoints and explicit acceptance checks. The
-November 16 scope review removes the four ML outcomes, records the implemented
-C features, and adds follow-up work from the November 13 user testing report.
+December 2 closeout records the final native product, seven built-in effects,
+corrected tuner display, release audit and 11 passing software suites. Removed
+ML work and deferred enhancements remain distinguishable from delivered work.
 Separate software and hardware acceptance checks make unfinished validation
 visible.
 

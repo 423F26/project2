@@ -7,13 +7,13 @@
 #include <stdint.h>
 #include "tuner.h"
 
-#define MAX_PEDALS 38
+#define MAX_PEDALS 39
 #define MAX_ACTIVE 32
 #define MAX_PORTS 128
 #define MAX_BLOCK 8192
 #define OCTAVE_URI "urn:pipedal:octave"
 
-typedef enum { OVERDRIVE, FUZZ, DELAY, TREMOLO, CHORUS, LIMITER, LV2 } PedalKind;
+typedef enum { OVERDRIVE, FUZZ, DELAY, TREMOLO, CHORUS, LIMITER, NOISE_GATE, LV2 } PedalKind;
 #define BUILTIN_COUNT ((size_t)LV2)
 
 typedef struct {
@@ -42,6 +42,9 @@ typedef struct {
     char uri[2048];
     double drive, tone, mix, level, time, feedback, rate, depth;
     double ceiling, release, limiter_gain;
+    double threshold, attack, hold, gate_envelope, gate_gain;
+    size_t gate_hold;
+    bool gate_open;
     double alpha, filter, phase;
     float *ring;
     size_t ring_size, position;

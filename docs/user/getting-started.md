@@ -1,12 +1,24 @@
 # Getting started
 
-Build the C pedal using the commands in the [README](../../README.md). Use `./build/release/pedal-engine --list-devices` to find ALSA capture and playback devices, then start the engine with `--input DEVICE --output DEVICE`. In another terminal, run `./build/release/pedal-web` from the project root and open `http://127.0.0.1:8765`.
-
-For a control demo without audio hardware, run these in separate terminals:
+Riffline is one Pi pedal application. Configure the ADAC board using the [Pi setup guide](../../HW/piADAC/RASPBERRY_PI_SETUP.md), install the dependencies listed in the [README](../../README.md), then run:
 
 ```sh
-./build/release/pedal-engine --no-audio --socket /tmp/guitar-effect.sock
-PEDAL_CONTROL_SOCKET=/tmp/guitar-effect.sock ./build/release/pedal-web
+./scripts/install-pi-desktop.sh --autostart
+./run-pedal.sh
 ```
 
-This demo accepts control changes but does not process audio or generate pitch events. Stop both processes with Ctrl+C. If `/run/guitar-effect.sock` is not writable on your system, set `PEDAL_CONTROL_SOCKET` to a writable path for the engine, browser, and `pedalctl`.
+Run these as the Pi desktop user. The installer builds the complete product and installs the desktop shortcut and login entry. With automatic desktop login enabled, **Riffline** opens after boot. Closing the native UI saves the session and stops its engine and physical controls.
+
+Open **PEDAL LIBRARY** to add effects, drag to reorder, and tap a cog to adjust a pedal. **TUNER** reads the clean input, **AUDIO** adjusts the ADAC hardware levels, and **DIAL** assigns a parameter to the physical encoder.
+
+For a laptop UI preview, use `./run-pedal.sh --preview --windowed`. For a real audio interface other than ADAC, use `./run-pedal.sh --device DEVICE`. List ALSA devices with `./build/release/pedal-engine --list-devices` after building.
+
+For control and persistence diagnostics without audio hardware:
+
+```sh
+./run-pedal.sh --headless --no-audio
+```
+
+In another terminal, use `./build/release/pedalctl state` or `./build/release/pedalctl board overdrive,delay`. The CLI finds the same default socket as the launcher. If you override `PEDAL_CONTROL_SOCKET`, export the same value for both. This diagnostic mode does not process audio or generate pitch events. Stop it with Ctrl+C.
+
+Run `./run-pedal.sh --check` to check startup prerequisites, and `./run-pedal.sh --rebuild` after changing source code. See the [native UI guide](../../lvgl_ui/README.md) and [physical controls](physical-controls.md) for details.

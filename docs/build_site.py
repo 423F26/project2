@@ -1,6 +1,7 @@
 """Stage repository documentation and build the GitHub Pages site."""
 
 from pathlib import Path
+import importlib.util
 import shutil
 import subprocess
 import sys
@@ -19,13 +20,12 @@ def main() -> None:
         shutil.rmtree(SOURCE)
     SOURCE.mkdir(parents=True)
 
-    tracked = subprocess.check_output(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-        cwd=ROOT,
-    )
-    for name in tracked.decode().split("\0"):
-        if not name:
-            continue
+    # Use the same source inventory as packaging, including extracted releases
+    # without a .git directory and excluding working copies and editor backups.
+    spec = importlib.util.spec_from_file_location("riffline_release", ROOT / "scripts/package-release.py")
+    release = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(release)
+    for name, *_ in release.inventory():
         relative = Path(name)
         if relative.suffix.lower() not in PUBLISHED_SUFFIXES:
             continue
@@ -43,7 +43,7 @@ def main() -> None:
         }:
             content = destination.read_text()
             destination.write_text(content.replace("../../README.md", "../../index.md"))
-        elif relative == Path("docs/PORTFOLIO.md"):
+        elif relative in {Path("docs/PORTFOLIO.md"), Path("lvgl_ui/README.md")}:
             content = destination.read_text()
             destination.write_text(content.replace("../README.md", "../index.md"))
 

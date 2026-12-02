@@ -7,13 +7,13 @@
 <style>text{font-family:Arial,Helvetica,sans-serif;fill:#20354e;font-size:15px}.title{font-size:25px;font-weight:700}.sub{font-size:14px;fill:#51657c}.name{font-size:20px;font-weight:700}.tag{font-size:13px;fill:#51657c}.box{fill:#f4f7fb;stroke:#20354e;stroke-width:1.8}.rule,.rel{fill:none;stroke:#20354e;stroke-width:1.8}.label{font-size:13px}</style>
 </defs><rect width="1250" height="850" fill="white"/>
 <text x="35" y="36" class="title">Riffline — UML data model</text>
-<text x="35" y="60" class="sub">C structures and associated functions · implementation reviewed 2026-11-16</text>
+<text x="35" y="60" class="sub">C structures and associated functions · implementation reviewed 2026-12-02</text>
 <rect x="35" y="95" width="385" height="356" class="box"/>
 <text x="227.5" y="118" class="tag" text-anchor="middle">«C struct»</text>
 <text x="227.5" y="144" class="name" text-anchor="middle">Engine</text>
 <path d="M35 158H420" class="rule"/>
 <text x="48" y="183" class="" text-anchor="start">rate : int; block : size_t</text>
-<text x="48" y="207" class="" text-anchor="start">pedals[38] : Pedal</text>
+<text x="48" y="207" class="" text-anchor="start">pedals[39] : Pedal</text>
 <text x="48" y="231" class="" text-anchor="start">active[32] : size_t (ordered indices)</text>
 <text x="48" y="255" class="" text-anchor="start">previous[32] : Pedal (crossfade snapshot)</text>
 <text x="48" y="279" class="" text-anchor="start">midi : MidiQueue; tuner : Tuner</text>
@@ -76,7 +76,7 @@
 <text x="988" y="672" class="" text-anchor="start">status, data1, data2 : uint8_t</text>
 <path d="M420 200H560" class="rel" marker-start="url(#diamond)"/>
 <text x="440" y="187" class="label" text-anchor="start">1</text>
-<text x="518" y="187" class="label" text-anchor="start">0..38</text>
+<text x="518" y="187" class="label" text-anchor="start">0..39</text>
 <text x="466" y="223" class="label" text-anchor="start">library</text>
 <path d="M420 285H560" class="rel" marker-start="url(#diamond)"/>
 <text x="440" y="272" class="label" text-anchor="start">1</text>

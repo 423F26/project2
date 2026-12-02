@@ -2,6 +2,7 @@
 #include <SDL.h>
 #include <json-c/json.h>
 #include "audio_settings.h"
+#include "socket_client.h"
 
 #include <math.h>
 #include <stdbool.h>
@@ -16,7 +17,6 @@
 
 #define WIDTH 800
 #define HEIGHT 480
-#define CONTROL_SOCKET "/run/guitar-effect.sock"
 
 #define C_BG 0x0A1016
 #define C_CARD 0x14202A
@@ -27,12 +27,12 @@
 #define C_ACCENT 0x43E0A0
 #define C_GOLD 0xF0B968
 
-enum { OVERDRIVE, FUZZ, DELAY, TREMOLO, CHORUS, LIMITER, OCTAVE, PEDAL_COUNT };
-static const char * pedal_names[PEDAL_COUNT] = {"overdrive", "fuzz", "delay", "tremolo", "chorus", "limiter", "octave"};
-static const char * pedal_titles[PEDAL_COUNT] = {"OVERDRIVE", "FUZZ", "DELAY", "TREMOLO", "CHORUS", "LIMITER", "OCTAVE"};
-static const char * pedal_details[PEDAL_COUNT] = {"WARM DRIVE", "HARD CLIP", "ECHO", "PULSE", "MODULATE", "PEAK CONTROL", "PITCH SHIFT"};
-static const uint32_t pedal_colors[PEDAL_COUNT] = {C_ACCENT, C_GOLD, 0x85B6FA, 0xD8A7F2, 0xF59E9E, 0xF5CB77, 0xB9B0FF};
-static const uint32_t pedal_bodies[PEDAL_COUNT] = {0x1D3940, 0x3B3428, 0x26374B, 0x382E4A, 0x3D3038, 0x403725, 0x302D46};
+enum { OVERDRIVE, FUZZ, DELAY, TREMOLO, CHORUS, LIMITER, NOISE_GATE, OCTAVE, PEDAL_COUNT };
+static const char * pedal_names[PEDAL_COUNT] = {"overdrive", "fuzz", "delay", "tremolo", "chorus", "limiter", "noise-gate", "octave"};
+static const char * pedal_titles[PEDAL_COUNT] = {"OVERDRIVE", "FUZZ", "DELAY", "TREMOLO", "CHORUS", "LIMITER", "NOISE GATE", "OCTAVE"};
+static const char * pedal_details[PEDAL_COUNT] = {"WARM DRIVE", "HARD CLIP", "ECHO", "PULSE", "MODULATE", "PEAK CONTROL", "NOISE CONTROL", "PITCH SHIFT"};
+static const uint32_t pedal_colors[PEDAL_COUNT] = {C_ACCENT, C_GOLD, 0x85B6FA, 0xD8A7F2, 0xF59E9E, 0xF5CB77, 0x7DD8CD, 0xB9B0FF};
+static const uint32_t pedal_bodies[PEDAL_COUNT] = {0x1D3940, 0x3B3428, 0x26374B, 0x382E4A, 0x3D3038, 0x403725, 0x203C39, 0x302D46};
 static bool live_mode;
 static bool ui_running = true;
 static bool bypassed[PEDAL_COUNT];
@@ -87,7 +87,7 @@ static bool encoder_online, encoder_bypassed;
 static uint32_t config_message_until;
 static int config_pedal = -1;
 enum { DRIVE, TONE, MIX, LEVEL };
-enum { TIME = 4, FEEDBACK, RATE, DEPTH, PITCH, CEILING, RELEASE, PARAMETER_COUNT };
+enum { TIME = 4, FEEDBACK, RATE, DEPTH, PITCH, CEILING, RELEASE, THRESHOLD, ATTACK, HOLD, PARAMETER_COUNT };
 static lv_obj_t * config_values[PARAMETER_COUNT];
 static lv_obj_t * config_sliders[PARAMETER_COUNT];
 static lv_obj_t * dial_buttons[PARAMETER_COUNT];
@@ -95,11 +95,11 @@ static lv_obj_t * dial_button_labels[PARAMETER_COUNT];
 static double parameter_minimum[PEDAL_COUNT][PARAMETER_COUNT];
 static double parameter_maximum[PEDAL_COUNT][PARAMETER_COUNT];
 static bool parameter_has_range[PEDAL_COUNT][PARAMETER_COUNT];
-static const char * parameter_names[PARAMETER_COUNT] = {"drive", "tone", "mix", "level", "time", "feedback", "rate", "depth", "pitch", "ceiling", "release"};
+static const char * parameter_names[PARAMETER_COUNT] = {"drive", "tone", "mix", "level", "time", "feedback", "rate", "depth", "pitch", "ceiling", "release", "threshold", "attack", "hold"};
 static const int pedal_parameters[PEDAL_COUNT][4] = {
     {DRIVE, TONE, MIX, LEVEL}, {DRIVE, TONE, LEVEL, -1},
     {TIME, FEEDBACK, MIX, -1}, {RATE, DEPTH, -1, -1}, {RATE, DEPTH, MIX, -1},
-    {CEILING, RELEASE, -1, -1}, {PITCH, MIX, -1, -1}
+    {CEILING, RELEASE, -1, -1}, {THRESHOLD, ATTACK, HOLD, RELEASE}, {PITCH, MIX, -1, -1}
 };
 static float settings[PEDAL_COUNT][PARAMETER_COUNT] = {
     {20.0f, 3000.0f, 1.0f, 0.5f}, {15.0f, 2500.0f, 0.0f, 0.45f},
@@ -107,6 +107,7 @@ static float settings[PEDAL_COUNT][PARAMETER_COUNT] = {
     {[RATE] = 5.0f, [DEPTH] = 0.7f},
     {[RATE] = 1.2f, [DEPTH] = 0.5f, [MIX] = 0.5f},
     {[CEILING] = -1.0f, [RELEASE] = 80.0f},
+    {[THRESHOLD] = -45.0f, [ATTACK] = 2.0f, [HOLD] = 50.0f, [RELEASE] = 100.0f},
     {[PITCH] = .5f, [MIX] = .65f}
 };
 
@@ -169,8 +170,9 @@ static bool command(const char * request, char * reply, size_t reply_size)
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
 
     struct sockaddr_un address = {.sun_family = AF_UNIX};
-    const char *path = getenv("PEDAL_CONTROL_SOCKET");
-    snprintf(address.sun_path, sizeof(address.sun_path), "%s", path && *path ? path : CONTROL_SOCKET);
+    const char *path = pedal_socket_path();
+    if(strlen(path) >= sizeof(address.sun_path)) { close(fd); return false; }
+    snprintf(address.sun_path, sizeof(address.sun_path), "%s", path);
     bool ok = connect(fd, (struct sockaddr *)&address, sizeof(address)) == 0;
     if(ok) ok = send(fd, request, strlen(request), 0) == (ssize_t)strlen(request);
     size_t used = 0;
@@ -264,7 +266,7 @@ static void render_board(void)
     lv_label_set_text(path_label, path);
     lv_obj_set_style_text_font(path_label, active_count >= 6 ? &lv_font_montserrat_12 : &lv_font_montserrat_14, 0);
 
-    int width = active_count <= 4 ? 164 : active_count == 5 ? 130 : active_count == 6 ? 112 : 96;
+    int width = active_count <= 4 ? 164 : active_count == 5 ? 130 : active_count == 6 ? 112 : active_count == 7 ? 96 : 84;
     int gap = active_count <= 4 ? 12 : 8;
     int total = active_count * width + (active_count ? active_count - 1 : 0) * gap;
     int left = 400 - total / 2;
@@ -280,9 +282,11 @@ static void render_board(void)
         lv_obj_set_pos(tiles[pedal], left + index * (width + gap), 169);
         lv_obj_set_size(tiles[pedal], width, 100);
         lv_obj_set_width(tile_titles[pedal], width - 16);
+        static const char *short_titles[PEDAL_COUNT] = {"DRIVE", "FUZZ", "DELAY", "TREM", "CHORUS", "LIMITER", "GATE", "OCTAVE"};
+        lv_label_set_text(tile_titles[pedal], active_count >= 8 ? short_titles[pedal] : pedal_titles[pedal]);
         lv_obj_set_style_text_font(tile_titles[pedal], active_count >= 6 ? &lv_font_montserrat_12 : &lv_font_montserrat_14, 0);
         lv_obj_set_style_bg_color(tiles[pedal], color(bypassed[pedal] ? C_CARD : pedal_bodies[pedal]), 0);
-        static const char *compact_details[PEDAL_COUNT] = {"DRIVE", "CLIP", "ECHO", "PULSE", "SWIRL", "PEAKS", "PITCH"};
+        static const char *compact_details[PEDAL_COUNT] = {"DRIVE", "CLIP", "ECHO", "PULSE", "SWIRL", "PEAKS", "HUSH", "PITCH"};
         lv_label_set_text(tile_details[pedal], active_count >= 6 ? compact_details[pedal] : pedal_details[pedal]);
         lv_obj_set_style_text_font(tile_details[pedal], active_count >= 6 ? &lv_font_montserrat_12 : &lv_font_montserrat_14, 0);
         lv_obj_set_pos(gear_buttons[pedal], width - 38, 62);
@@ -321,7 +325,7 @@ static void send_board(void)
 {
     if(!live_mode) return;
     if(view_only) {
-        show_status("USE BROWSER FOR LV2 CHAIN", C_GOLD);
+        show_status("USE CLI FOR LV2 CHAIN", C_GOLD);
         return;
     }
     char request[160] = "board ";
@@ -482,8 +486,8 @@ static void format_config_value(int parameter, int value, char * text, size_t si
 {
     if(parameter == PITCH) snprintf(text, size, "%s", value < 0 ? "DOWN" : value > 0 ? "UP" : "NORMAL");
     else if(parameter == TONE) snprintf(text, size, "%d Hz", value);
-    else if(parameter == TIME || parameter == RELEASE) snprintf(text, size, "%d ms", value);
-    else if(parameter == CEILING) snprintf(text, size, "%d dB", value);
+    else if(parameter == TIME || parameter == RELEASE || parameter == ATTACK || parameter == HOLD) snprintf(text, size, "%d ms", value);
+    else if(parameter == CEILING || parameter == THRESHOLD) snprintf(text, size, "%d dB", value);
     else if(parameter == RATE) snprintf(text, size, "%.1f Hz", value / 10.0f);
     else if(parameter == DRIVE) snprintf(text, size, "%dx", value);
     else snprintf(text, size, "%d%%", value);
@@ -610,7 +614,7 @@ static void config_open(lv_event_t * event)
     lv_obj_t * close_icon = label(close, LV_SYMBOL_CLOSE, 0, 0, &lv_font_montserrat_20, C_TEXT);
     lv_obj_center(close_icon);
 
-    const char * titles[PARAMETER_COUNT] = {"DRIVE", "TONE", "MIX", "LEVEL", "TIME", "FEEDBACK", "RATE", "DEPTH", "OCTAVE", "CEILING", "RELEASE"};
+    const char * titles[PARAMETER_COUNT] = {"DRIVE", "TONE", "MIX", "LEVEL", "TIME", "FEEDBACK", "RATE", "DEPTH", "OCTAVE", "CEILING", "RELEASE", "THRESHOLD", "ATTACK", "HOLD"};
     int rows = 0;
     while(rows < 4 && pedal_parameters[pedal][rows] >= 0) rows++;
     for(int row = 0; row < rows; ++row) {
@@ -627,6 +631,9 @@ static void config_open(lv_event_t * event)
         if(parameter == PITCH) { minimum = -1; maximum = 1; }
         if(parameter == CEILING) { minimum = -36; maximum = 0; }
         if(parameter == RELEASE) { minimum = 5; maximum = 1000; }
+        if(parameter == THRESHOLD) { minimum = -80; maximum = 0; }
+        if(parameter == ATTACK) { minimum = 1; maximum = 50; }
+        if(parameter == HOLD) { minimum = 0; maximum = 500; }
         if(parameter != PITCH && parameter_has_range[pedal][parameter]) {
             int scale = parameter == RATE ? 10 :
                         parameter == MIX || parameter == LEVEL || parameter == FEEDBACK || parameter == DEPTH ? 100 : 1;
@@ -771,9 +778,14 @@ static void tuner_render(bool connected)
     lv_label_set_text(tuner_note_label, tracking ? tuner_note : "--");
     lv_obj_set_style_text_color(tuner_note_label, color(fg), 0);
     if(tracking) {
-        lv_label_set_text_fmt(tuner_frequency_label, "%.1f Hz", tuner_frequency);
-        lv_label_set_text_fmt(tuner_cents_label, "%+.1f cents  /  %s", tuner_cents,
-                              fabs(tuner_cents) <= 5 ? "IN TUNE" : tuner_cents < 0 ? "TUNE UP" : "TUNE DOWN");
+        // LVGL's built-in formatter has float support disabled in this build.
+        char text[80];
+        snprintf(text, sizeof(text), "%.1f Hz", tuner_frequency);
+        lv_label_set_text(tuner_frequency_label, text);
+        if(fabs(tuner_cents) < .05) snprintf(text, sizeof(text), "0.0 cents / IN TUNE");
+        else snprintf(text, sizeof(text), "%.1f cents %s%s", fabs(tuner_cents),
+                      tuner_cents < 0 ? "FLAT" : "SHARP", fabs(tuner_cents) <= 5 ? " / IN TUNE" : "");
+        lv_label_set_text(tuner_cents_label, text);
     } else {
         lv_label_set_text(tuner_frequency_label, !connected ? "Pedal disconnected" :
                           tuner_enabled ? "Play a single note" : "Pitch tracking paused");
@@ -850,7 +862,7 @@ static void refresh_state(lv_timer_t * timer)
     if(!live_mode || dragging >= 0 || config_overlay || library_overlay || audio_overlay || tuner_overlay) return;
     if(read_state()) {
         render_board();
-        show_status(view_only ? "USE BROWSER FOR LV2 CHAIN" : "CONNECTED TO PEDAL",
+        show_status(view_only ? "USE CLI FOR LV2 CHAIN" : "CONNECTED TO PEDAL",
                     view_only ? C_GOLD : C_ACCENT);
     }
     else show_status("PEDAL DISCONNECTED", C_GOLD);
@@ -1039,6 +1051,21 @@ int main(int argc, char ** argv)
         if(!read_state() || encoder_pedal[0]) return 17;
         config_close(NULL);
         lv_timer_handler();
+        lv_obj_send_event(gear_buttons[NOISE_GATE], LV_EVENT_CLICKED, NULL);
+        const int gate_parameters[] = {THRESHOLD, ATTACK, HOLD, RELEASE};
+        const int gate_values[] = {-50, 4, 80, 150};
+        for(size_t i = 0; i < 4; ++i) {
+            int parameter = gate_parameters[i];
+            lv_slider_set_value(config_sliders[parameter], gate_values[i], LV_ANIM_OFF);
+            lv_obj_send_event(config_sliders[parameter], LV_EVENT_VALUE_CHANGED, NULL);
+            lv_obj_send_event(config_sliders[parameter], LV_EVENT_RELEASED, NULL);
+            if(!read_state() || settings[NOISE_GATE][parameter] != gate_values[i]) return 18;
+        }
+        lv_obj_send_event(dial_buttons[THRESHOLD], LV_EVENT_CLICKED, NULL);
+        if(!read_state() || strcmp(encoder_pedal, "noise-gate") || strcmp(encoder_parameter, "threshold")) return 19;
+        dial_clear(NULL);
+        config_close(NULL);
+        lv_timer_handler();
         tuner_open(NULL);
         bool original_tracking = tuner_enabled;
         tuner_toggle(NULL);
@@ -1050,9 +1077,27 @@ int main(int argc, char ** argv)
         tuner_render(true);
         lv_obj_update_layout(lv_screen_active());
         if(strcmp(lv_label_get_text(tuner_note_label), "A4") != 0 || lv_obj_get_x(tuner_needle) != 268) return 11;
+        if(strcmp(lv_label_get_text(tuner_frequency_label), "440.0 Hz") ||
+           strcmp(lv_label_get_text(tuner_cents_label), "0.0 cents / IN TUNE")) return 20;
+        tuner_cents = -12.3;
+        tuner_frequency = 436.9;
+        tuner_render(true);
+        lv_obj_update_layout(lv_screen_active());
+        if(strcmp(lv_label_get_text(tuner_cents_label), "12.3 cents FLAT") ||
+           strcmp(lv_label_get_text(tuner_frequency_label), "436.9 Hz") || lv_obj_get_x(tuner_needle) >= 268) return 21;
+        tuner_cents = 17.4;
+        tuner_render(true);
+        lv_obj_update_layout(lv_screen_active());
+        if(strcmp(lv_label_get_text(tuner_cents_label), "17.4 cents SHARP") || lv_obj_get_x(tuner_needle) <= 268) return 22;
+        tuner_cents = -2.5;
+        tuner_render(true);
+        if(strcmp(lv_label_get_text(tuner_cents_label), "2.5 cents FLAT / IN TUNE")) return 23;
+        tuner_has_note = false;
+        tuner_render(true);
+        if(strcmp(lv_label_get_text(tuner_note_label), "--") || !lv_obj_is_hidden(tuner_needle)) return 24;
         tuner_close(NULL);
         lv_timer_handler();
-        puts("Native layout, bypass, octave, limiter, tuner and encoder assignment/live controls passed.");
+        puts("Native eight-pedal layout, noise gate controls, tuner numeric/flat/sharp labels, bypass and encoder controls passed.");
         lv_deinit();
         return 0;
     }
