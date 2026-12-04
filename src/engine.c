@@ -165,6 +165,10 @@ static json_object *state(Engine *engine)
     for(unsigned i = 0; i < 3; ++i)
         json_object_array_add(switches, engine->switches[i][0] ? json_object_new_string(engine->switches[i]) : NULL);
     json_object_object_add(root, "switches", switches);
+    json_object *positions = json_object_new_array();
+    for(unsigned i = 0; i < 3; ++i)
+        json_object_array_add(positions, engine->switch_known[i] ? json_object_new_boolean(engine->switch_closed[i]) : NULL);
+    json_object_object_add(root, "switch_positions", positions);
     json_object *tuner = json_object_new_object();
     json_object_object_add(tuner, "enabled", json_object_new_boolean(engine->tuner.enabled));
     char note_name[8];
@@ -281,6 +285,25 @@ static bool parse_board(Engine *engine, const char *text, size_t *indices, size_
     return true;
 }
 
+/* A latch sets an absolute bypass state, including its position at startup. */
+static bool apply_switch(Engine *engine, unsigned index, bool closed)
+{
+    const char *binding = engine->switches[index];
+    if(!binding[0]) return true;
+    if(!strcmp(binding, "global")) {
+        engine->enabled = !closed;
+        engine->target = engine->enabled ? engine->amount : 0;
+        return true;
+    }
+    Pedal *pedal;
+    if(!strncmp(binding, "slot-", 5)) {
+        unsigned slot = (unsigned)(binding[5] - '1');
+        if(slot >= engine->active_count) return true;
+        pedal = &engine->pedals[engine->active[slot]];
+    } else pedal = engine_find(engine, binding);
+    return pedal && engine_set_bypass(engine, pedal, closed);
+}
+
 static char *reply_command(Engine *engine, const char *command)
 {
     char error[256] = "invalid command";
@@ -323,25 +346,25 @@ static char *reply_command(Engine *engine, const char *command)
             if(count == 3 && !strcmp(action, "assign") &&
                (!strcmp(target, "-") || !strcmp(target, "global") || !strcmp(target, "slot-1") ||
                 !strcmp(target, "slot-2") || !strcmp(target, "slot-3") || engine_find(engine, target))) {
+                unsigned index = number - 1;
+                char previous[32];
+                strcpy(previous, binding);
                 strcpy(binding, !strcmp(target, "-") ? "" : target);
-                result = state(engine);
-            } else if(count == 2 && !strcmp(action, "press")) {
-                if(!binding[0]) return strdup("ok\n");
-                if(!strcmp(binding, "global")) {
-                    engine->enabled = !engine->enabled;
-                    engine->target = engine->enabled ? engine->amount : 0;
+                if(!engine->switch_known[index] || apply_switch(engine, index, engine->switch_closed[index]))
+                    result = state(engine);
+                else strcpy(binding, previous);
+            } else if(count == 3 && !strcmp(action, "set") &&
+                      (!strcmp(target, "on") || !strcmp(target, "off"))) {
+                unsigned index = number - 1;
+                bool closed = !strcmp(target, "on");
+                if(apply_switch(engine, index, closed)) {
+                    engine->switch_known[index] = true;
+                    engine->switch_closed[index] = closed;
                     return strdup("ok\n");
                 }
-                Pedal *pedal;
-                if(!strncmp(binding, "slot-", 5)) {
-                    unsigned slot = (unsigned)(binding[5] - '1');
-                    if(slot >= engine->active_count) return strdup("ok\n");
-                    pedal = &engine->pedals[engine->active[slot]];
-                } else pedal = engine_find(engine, binding);
-                if(pedal && engine_set_bypass(engine, pedal, !pedal->bypassed)) return strdup("ok\n");
             }
         }
-        if(!result) snprintf(error, sizeof(error), "use switch 1-3 assign TARGET or switch 1-3 press");
+        if(!result) snprintf(error, sizeof(error), "use switch 1-3 assign TARGET or switch 1-3 set on|off");
     }
     else if(strcmp(command, "midi-events") == 0) result = midi_events(engine);
     else if(strcmp(command, "tuner on") == 0 || strcmp(command, "tuner off") == 0) {
@@ -372,7 +395,13 @@ static char *reply_command(Engine *engine, const char *command)
         if(!parse_board(engine, command + 6, indices, &count))
             snprintf(error, sizeof(error), "invalid pedal board");
         else {
-            if(engine_set_board(engine, indices, count)) result = state(engine);
+            if(engine_set_board(engine, indices, count)) {
+                for(unsigned i = 0; i < 3; ++i)
+                    if(engine->switch_known[i] && !strncmp(engine->switches[i], "slot-", 5) &&
+                       !apply_switch(engine, i, engine->switch_closed[i]))
+                        fprintf(stderr, "Could not apply latching switch %u after board change\n", i + 1);
+                result = state(engine);
+            }
             else snprintf(error, sizeof(error), "could not set board");
         }
     } else if(strncmp(command, "bypass ", 7) == 0) {

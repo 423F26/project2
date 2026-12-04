@@ -24,7 +24,7 @@ Preview mode uses local demonstration settings and needs no audio device. For a 
 
 Open **PEDAL LIBRARY** to add Overdrive, Fuzz, Delay, Tremolo, Chorus, Limiter, Noise Gate, and Octave. The board fits all eight pedals. Drag to reorder, or drag a pedal down to remove it. Tap its cog for settings and its LED for per-pedal bypass. **SIGNAL ON/BYPASSED** toggles the whole chain; **MIX** blends it with clean input. Escape or the exit button closes the product and saves its session.
 
-Choose **DIAL 1–4** in pedal settings, then tap **DIAL** beside a parameter to assign that encoder independently. Its button bypasses the assigned pedal; **CLEAR DIAL** clears only the selected encoder. **CONTROLS** in the library heading configures the three momentary switches. See [physical controls](../docs/user/physical-controls.md).
+Choose **DIAL 1–4** in pedal settings, then tap **DIAL** beside a parameter to assign that encoder independently. Its button bypasses the assigned pedal; **CLEAR DIAL** clears only the selected encoder. **CONTROLS** in the library heading configures the three latching switches. See [physical controls](../docs/user/physical-controls.md).
 
 Other installed LV2 effects use the CLI. The native UI marks an unsupported LV2 chain **USE CLI FOR LV2 CHAIN**, protecting its order from edits made through the eight-pedal view.
 

@@ -19,4 +19,13 @@ void encoder_input_init(EncoderInput *input, unsigned ab, bool button_low,
                         unsigned edges_per_step, uint64_t now_ns);
 EncoderAction encoder_input_sample(EncoderInput *input, unsigned ab, bool button_low, uint64_t now_ns);
 
+typedef struct {
+    bool raw_closed, closed, initialized;
+    uint64_t changed_ns;
+} SwitchInput;
+
+void switch_input_init(SwitchInput *input, bool closed, uint64_t now_ns);
+/* Report the initial stable position and subsequent stable changes, both ways. */
+bool switch_input_sample(SwitchInput *input, bool closed, uint64_t now_ns);
+
 #endif

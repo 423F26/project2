@@ -78,6 +78,7 @@ typedef struct {
     Tuner tuner;
     EncoderBinding encoders[ENCODER_COUNT];
     char switches[3][32];
+    bool switch_known[3], switch_closed[3];
     int16_t scratch_a[MAX_BLOCK], scratch_b[MAX_BLOCK], old[MAX_BLOCK];
     float lv2_in[MAX_BLOCK], lv2_out[MAX_BLOCK];
 } Engine;

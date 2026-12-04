@@ -28,3 +28,23 @@ EncoderAction encoder_input_sample(EncoderInput *input, unsigned ab, bool button
     }
     return action;
 }
+
+void switch_input_init(SwitchInput *input, bool closed, uint64_t now_ns)
+{
+    *input = (SwitchInput){.raw_closed = closed, .changed_ns = now_ns};
+}
+
+bool switch_input_sample(SwitchInput *input, bool closed, uint64_t now_ns)
+{
+    if(closed != input->raw_closed) {
+        input->raw_closed = closed;
+        input->changed_ns = now_ns;
+    }
+    if((!input->initialized || input->closed != input->raw_closed) &&
+       now_ns >= input->changed_ns && now_ns - input->changed_ns >= ENCODER_BUTTON_DEBOUNCE_NS) {
+        input->closed = input->raw_closed;
+        input->initialized = true;
+        return true;
+    }
+    return false;
+}

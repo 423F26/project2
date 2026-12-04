@@ -45,6 +45,33 @@ static void input_tests(void)
     CHECK(!encoder_input_sample(&input, 3, true, 1000000000).press); // Held at startup is not a new press.
 }
 
+static void switch_tests(void)
+{
+    SwitchInput input;
+    /* Startup must report both possible latched positions after settling. */
+    for(int closed = 0; closed <= 1; ++closed) {
+        switch_input_init(&input, closed, 0);
+        CHECK(!switch_input_sample(&input, closed, 29000000));
+        CHECK(switch_input_sample(&input, closed, 30000000));
+        CHECK(input.initialized && input.closed == (bool)closed);
+        CHECK(!switch_input_sample(&input, closed, 1000000000));
+    }
+    /* Bounce in both directions never changes the stable state early. */
+    switch_input_init(&input, false, 0);
+    CHECK(switch_input_sample(&input, false, 30000000));
+    CHECK(!switch_input_sample(&input, true, 40000000));
+    CHECK(!switch_input_sample(&input, false, 45000000));
+    CHECK(!switch_input_sample(&input, true, 50000000));
+    CHECK(!switch_input_sample(&input, true, 79000000));
+    CHECK(switch_input_sample(&input, true, 80000000) && input.closed);
+    CHECK(!switch_input_sample(&input, true, 1000000000));
+    CHECK(!switch_input_sample(&input, false, 1100000000));
+    CHECK(!switch_input_sample(&input, true, 1105000000));
+    CHECK(!switch_input_sample(&input, false, 1110000000));
+    CHECK(switch_input_sample(&input, false, 1140000000) && !input.closed);
+    CHECK(!switch_input_sample(&input, false, 2000000000));
+}
+
 static void binding_tests(void)
 {
     Engine *engine = malloc(sizeof(*engine));
@@ -118,7 +145,8 @@ static void binding_tests(void)
 
 int main(void)
 {
-    input_tests(); binding_tests();
+    input_tests();
+    switch_tests(); binding_tests();
     puts("encoder bounce, direction, press debounce, assignments and parameter bounds OK");
     return 0;
 }

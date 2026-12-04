@@ -38,7 +38,7 @@ Escape or the interface's exit button closes the pedal, saves the session, and s
 - **SIGNAL ON/BYPASSED** controls the whole board. **MIX** blends the effects with the clean guitar.
 - **TUNER** reads the clean input before effects, using A4 = 440 Hz. Tracking can be disabled independently.
 - **AUDIO** adjusts ADAC output volume, mute, and input gain, and saves those hardware settings separately from the effect chain.
-- **DIAL 1–4** in pedal settings selects one of four independent encoders; tap **DIAL** beside a parameter to assign it. Each encoder button bypasses its assigned pedal. **CONTROLS** in the library heading assigns the three momentary switches to global bypass, chain positions, or named pedals.
+- **DIAL 1–4** in pedal settings selects one of four independent encoders; tap **DIAL** beside a parameter to assign it. Each encoder button bypasses its assigned pedal. **CONTROLS** in the library heading assigns the three latching switches to global bypass, chain positions, or named pedals.
 
 See [physical controls](docs/user/physical-controls.md) for wiring and calibration. The launcher starts physical controllers when their GPIO devices exist; `PEDAL_ENCODER_DISABLED=1` and `PEDAL_FOOTSWITCH_DISABLED=1` disable them individually.
 

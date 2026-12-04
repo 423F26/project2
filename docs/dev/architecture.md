@@ -10,7 +10,7 @@ The native UI and engine share socket-path discovery with the other clients. The
 session through `scripts/pedal-session.py`, which validates the saved document before applying it and rolls back engine-rejected changes. Settings live under `$XDG_CONFIG_HOME/riffline` (default `~/.config/riffline`); legacy `ml-guitar-pedal` files remain readable. Hardware mixer controls use
 `src/audio_settings.c` from the native UI and `pedal-audio` CLI, outside the engine's audio thread.
 Four GPIO encoders independently change assigned parameters and toggle per-pedal bypass.
-Three momentary footswitches have saved targets: global bypass, a chain position,
+Three latching footswitches have saved targets: global bypass, a chain position,
 or a named pedal. The controllers share input-only GPIO access and button decoding. Device-level switch and encoder
 checks remain separate from simulated-input tests.
 

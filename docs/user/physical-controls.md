@@ -1,7 +1,7 @@
 # Physical controls
 
 Riffline supports four independent rotary encoders with push buttons and three
-momentary switches. These are **BCM GPIO numbers**, with physical header pins
+latching switches. These are **BCM GPIO numbers**, with physical header pins
 shown in parentheses:
 
 | Control | A | B | Button / switch |
@@ -14,9 +14,9 @@ shown in parentheses:
 | Switch 2 | — | — | GPIO17 (11) |
 | Switch 3 | — | — | GPIO27 (13) |
 
-Each encoder common and one side of its button connect to ground. Each momentary
-switch connects its GPIO common contact to ground when pressed. The controller
-uses **inputs with internal pull-ups**, so grounded means pressed. No supply
+Each encoder common and one side of its button connect to ground. Each latching
+switch connects its GPIO common contact to ground in its closed position. The controller
+uses **inputs with internal pull-ups**, so grounded means closed (bypassed). No supply
 connection is needed for bare mechanical contacts. These inputs do not overlap
 the ADAC's GPIO2/3 I2C or GPIO18–21 I2S pins.
 
@@ -26,15 +26,23 @@ Tap **CONTROLS** in the pedal-library heading to configure the three switches.
 Each dropdown can select:
 
 - **UNASSIGNED**: no action.
-- **GLOBAL BYPASS**: toggle the entire board between effect and clean signal.
-- **CHAIN POSITION 1–3**: toggle bypass for whichever pedal currently occupies
+- **GLOBAL BYPASS**: closed selects clean signal; open selects the effect board.
+- **CHAIN POSITION 1–3**: set bypass for whichever pedal currently occupies
   that position; an empty position does nothing.
-- A named pedal: toggle that pedal's bypass, keeping the target when reordered.
+- A named pedal: set that pedal's bypass, keeping the target when reordered.
   Loaded LV2 plugins also appear in this list.
 
-The defaults are chain positions 1, 2 and 3 respectively. The switches are
-momentary: each debounced press toggles once; holding or releasing does not
-repeat the action. No LED output is driven.
+The defaults are chain positions 1, 2 and 3 respectively. A closed (grounded)
+latch bypasses its target; an open latch activates it. Both directions are
+debounced. Leaving a switch in position does not repeatedly toggle anything.
+The stable physical position is applied at startup, after assigning a new target,
+and to chain-position targets after reordering or filling an empty position.
+No LED output is driven.
+
+Touchscreen and encoder-button bypass edits still work; the next physical switch
+change applies that latch's position again. If multiple switches target the same
+pedal, the last applied position wins. Assignments save with the session, while
+physical positions are read afresh at startup.
 
 To configure an encoder:
 
@@ -64,9 +72,10 @@ audio or the other controllers. Errors appear in
 
 The encoder decoder rejects invalid quadrature jumps and cancels contact bounce.
 It defaults to four valid edges per detent and coalesces turns into at most 25
-parameter updates per second. Buttons and momentary switches use a 30 ms stable
-interval; a contact held at startup must be released before it can trigger a new
-press. Switch inputs are sampled every 5 ms. The controllers use Linux's GPIO
+parameter updates per second. Encoder buttons use a 30 ms stable interval;
+a button held at startup must be released before a new press can trigger.
+Latching switches also require 30 ms of stability, including their initial
+position at startup. Switch inputs are sampled every 5 ms. The controllers use Linux's GPIO
 character-device v2 API directly; `gpiomon` is no longer required.
 
 Close Riffline before changing these launcher options:
@@ -98,10 +107,13 @@ three-switch wiring above.
 3. Assign four parameters using the numbered DIAL selectors. Turn each encoder
    both ways and check that only its assigned parameter changes. Press each
    encoder button to check its assigned pedal's bypass.
-4. Configure the switches in **CONTROLS**. Test a short press, a held press,
-   release, and a second press. Each press should toggle exactly once.
+4. Configure the switches in **CONTROLS**. Latch each switch into both positions:
+   grounded should bypass its target, open should activate it. Leaving it in
+   either position should cause no further changes.
 5. Reorder the chain to check chain-position targets; named targets should stay
-   attached to the named pedal. Close and reopen Riffline to check restoration.
+   attached to the named pedal. Reassign a switch without moving it and check
+   that the new target follows its position. Close and reopen Riffline with
+   switches in both positions to check startup synchronization and saved targets.
 
 If a controller cannot claim its inputs, inspect `gpioinfo` and the launcher log.
 GPIO7–10 are also used by SPI0, so encoders 1 and 4 need those pins free from
@@ -127,7 +139,8 @@ For a running pedal:
 ./build/release/pedalctl switch 1 assign global
 ./build/release/pedalctl switch 2 assign delay
 ./build/release/pedalctl switch 3 assign slot-3
-./build/release/pedalctl switch 1 press
+./build/release/pedalctl switch 1 set on   # Simulate closed / bypassed
+./build/release/pedalctl switch 1 set off  # Simulate open / active
 ./build/release/pedalctl state
 ```
 
@@ -137,7 +150,9 @@ continuous, integer, toggle, enumeration and Octave pitch parameters retain thei
 existing ranges and stepping. Read-only output meters cannot be assigned.
 
 State includes `encoders` (four bindings) and `switches` (three target IDs or null).
-The legacy `encoder` field mirrors encoder 1. Each encoder reports its own
+`switch_positions` contains three booleans (true = closed) or null before a
+controller has reported its initial stable position. Saved position telemetry is
+not restored as hardware state. The legacy `encoder` field mirrors encoder 1. Each encoder reports its own
 heartbeat, value, active-chain status and assigned pedal bypass.
 
 Build and run local tests without Pi hardware:
@@ -149,7 +164,8 @@ ctest --test-dir build/release --output-on-failure
 ```
 
 The `riffline-physical-controls` suite replays turns and button/switch bounce
-through all seven controllers into a real no-audio engine. The session suite
+through all seven controllers into a real no-audio engine, including both latch
+directions, startup positions and reassignment. The session suite
 checks assignment persistence and old-session migration; the native suite checks
 the numbered DIAL selectors and switch dropdowns. Manual replay is also available:
 `pedal-encoder --index N --replay FILE` takes `ms A B button_level` records;

@@ -13,10 +13,10 @@
 static volatile sig_atomic_t running = 1;
 static void stop(int unused) { (void)unused; running = 0; }
 
-static bool press(unsigned number)
+static bool set_position(unsigned number, bool closed)
 {
     char command[32];
-    snprintf(command, sizeof(command), "switch %u press", number);
+    snprintf(command, sizeof(command), "switch %u set %s", number, closed ? "on" : "off");
     char *reply = pedal_send(command);
     bool ok = reply && strncmp(reply, "error:", 6) != 0;
     if(!ok) fprintf(stderr, "Switch %u: %s", number, reply ? reply : "engine unavailable\n");
@@ -29,7 +29,7 @@ static int replay(const char *path, unsigned number)
 {
     FILE *file = fopen(path, "r");
     if(!file) { perror(path); return 1; }
-    EncoderInput input;
+    SwitchInput input;
     bool initialized = false;
     unsigned level;
     unsigned long long ms, previous = 0;
@@ -41,9 +41,9 @@ static int replay(const char *path, unsigned number)
            ms < previous || ms > UINT64_MAX / 1000000) { result = 2; break; }
         previous = ms;
         if(!initialized) {
-            encoder_input_init(&input, 3, !level, 4, ms * 1000000);
+            switch_input_init(&input, !level, ms * 1000000);
             initialized = true;
-        } else if(encoder_input_sample(&input, 3, !level, ms * 1000000).press && !press(number)) {
+        } else if(switch_input_sample(&input, !level, ms * 1000000) && !set_position(number, input.closed)) {
             result = 1; break;
         }
     }
@@ -70,13 +70,21 @@ int main(int argc, char **argv)
     int fd = gpio_input_request(chip, &pin, 1, false);
     if(fd < 0) { perror("Switch GPIO input unavailable"); return 1; }
     if(!gpio_input_read(fd, 1, &bits)) { perror("Switch initial read"); close(fd); return 1; }
-    EncoderInput input;
-    encoder_input_init(&input, 3, !bits, 4, gpio_input_now_ns());
-    fprintf(stderr, "Switch %u: GPIO%u, active low with input pull-up\n", number, pin);
+    SwitchInput input;
+    switch_input_init(&input, !bits, gpio_input_now_ns());
+    fprintf(stderr, "Latching switch %u: GPIO%u, grounded=bypassed, open=active, input pull-up\n", number, pin);
     int result = 0;
+    bool pending = false;
+    uint64_t last_attempt = 0;
     while(running) {
         if(!gpio_input_read(fd, 1, &bits)) { perror("Switch read"); result = 1; break; }
-        if(encoder_input_sample(&input, 3, !bits, gpio_input_now_ns()).press) press(number);
+        uint64_t now = gpio_input_now_ns();
+        bool changed = switch_input_sample(&input, !bits, now);
+        pending = pending || changed;
+        if(pending && (changed || now - last_attempt >= 100000000)) {
+            pending = !set_position(number, input.closed);
+            last_attempt = now;
+        }
         struct timespec interval = {.tv_nsec = 5000000};
         while(nanosleep(&interval, &interval) < 0 && errno == EINTR && running) {}
     }

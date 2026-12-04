@@ -14,4 +14,4 @@ buffer sizes, and microphone-bias status. It disables hardware controls when
 ADAC is unavailable. See the [ADAC setup guide](../../HW/piADAC/RASPBERRY_PI_SETUP.md)
 for ranges and persistence details.
 
-On Raspberry Pi hardware, three momentary switches on GPIO4/17/27 toggle their assigned bypass targets. Configure them through **CONTROLS** in the app; see [physical controls](physical-controls.md) for all four encoder mappings, calibration, and Pi testing.
+On Raspberry Pi hardware, three latching switches on GPIO4/17/27 set their assigned bypass targets from their latched positions. Configure them through **CONTROLS** in the app; see [physical controls](physical-controls.md) for all four encoder mappings, calibration, and Pi testing.

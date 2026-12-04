@@ -658,7 +658,7 @@ static void controls_open(lv_event_t *event)
     controls_overlay = box(lv_screen_active(), 0, 0, WIDTH, HEIGHT, C_BG, 0);
     lv_obj_t *panel = box(controls_overlay, 94, 45, 612, 390, C_CARD, 20);
     label(panel, "PHYSICAL CONTROLS", 28, 22, &lv_font_montserrat_20, C_ACCENT);
-    label(panel, "Momentary switches toggle bypass once per press", 28, 60, &lv_font_montserrat_12, C_MUTED);
+    label(panel, "Latching switches: grounded = bypass / open = active", 28, 60, &lv_font_montserrat_12, C_MUTED);
     label(panel, "Assign encoders in pedal settings: choose DIAL 1-4", 28, 82, &lv_font_montserrat_12, C_MUTED);
     lv_obj_t *close = box(panel, 541, 16, 44, 44, C_TILE, 10);
     button_label(close, LV_SYMBOL_CLOSE, &lv_font_montserrat_20, C_TEXT);

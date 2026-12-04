@@ -59,49 +59,66 @@ with tempfile.TemporaryDirectory(prefix="riffline-controls-") as directory:
             command("encoder", number, "disconnect")
             assert not state()["encoders"][number - 1]["online"]
 
-        press = "0 1\n1 0\n5 1\n10 0\n45 0\n1000 0\n1001 1\n1040 1\n"
-        held_at_start = "0 0\n1000 0\n1001 1\n1040 1\n"
+        closed = "0 0\n30 0\n1000 0\n"
+        opened = "0 1\n30 1\n1000 1\n"
+        close_bounce = "0 1\n30 1\n40 0\n45 1\n50 0\n79 0\n80 0\n1000 0\n"
+        open_bounce = "0 0\n30 0\n40 1\n45 0\n50 1\n79 1\n80 1\n1000 1\n"
+        assert state()["switch_positions"] == [None, None, None]
         for number in range(1, 4):
-            before = state()
-            replay("pedal-footswitch", number, held_at_start)
-            assert state()["available"] == before["available"]
-            replay("pedal-footswitch", number, press)
-            after = state()
             target = pedals[number - 1]
-            assert after["available"][target]["bypassed"] != before["available"][target]["bypassed"]
-            for other in pedals:
-                if other != target:
-                    assert after["available"][other]["bypassed"] == before["available"][other]["bypassed"]
-        # Named targets keep their pedal when the chain is reordered.
+            # Both boot positions set an absolute state; repeated reports are idempotent.
+            for samples, bypass in [(opened, False), (closed, True), (closed, True),
+                                    (open_bounce, False), (close_bounce, True)]:
+                before = state()
+                replay("pedal-footswitch", number, samples)
+                after = state()
+                assert after["available"][target]["bypassed"] is bypass
+                assert after["switch_positions"][number - 1] is bypass
+                assert after["enabled"]
+                for other in pedals:
+                    if other != target:
+                        assert after["available"][other]["bypassed"] == before["available"][other]["bypassed"]
+            # A pulse shorter than the debounce interval must not open the latch.
+            replay("pedal-footswitch", number, "0 0\n30 0\n40 1\n55 0\n1000 0\n")
+            assert state()["available"][target]["bypassed"]
+        # Reassignment immediately applies the last physical position to the new target.
+        command("bypass", "delay", "off")
         command("switch", 1, "assign", "delay")
+        assert state()["available"]["delay"]["bypassed"]
         command("board", "fuzz,overdrive,tremolo,delay")
-        before = state()
-        replay("pedal-footswitch", 1, press)
-        assert state()["available"]["delay"]["bypassed"] != before["available"]["delay"]["bypassed"]
-        # Chain-position targets follow the reordered chain.
-        before = state()
-        replay("pedal-footswitch", 2, press)
-        assert state()["available"]["overdrive"]["bypassed"] != before["available"]["overdrive"]["bypassed"]
+        replay("pedal-footswitch", 1, opened)
+        assert not state()["available"]["delay"]["bypassed"]
+        # Chain-position targets apply their current positions after reordering.
+        assert state()["available"]["overdrive"]["bypassed"]
+        assert state()["available"]["tremolo"]["bypassed"]
+        replay("pedal-footswitch", 2, opened)
+        assert not state()["available"]["overdrive"]["bypassed"]
         command("switch", 2, "assign", "global")
-        replay("pedal-footswitch", 2, press)
+        assert state()["enabled"]
+        replay("pedal-footswitch", 2, closed)
         assert not state()["enabled"]
-        replay("pedal-footswitch", 2, press)
+        replay("pedal-footswitch", 2, closed)
+        assert not state()["enabled"]  # Repeated closed state must never toggle.
+        replay("pedal-footswitch", 2, opened)
         assert state()["enabled"]
         command("switch", 3, "assign", "-")
         before = state()
-        replay("pedal-footswitch", 3, press)
+        replay("pedal-footswitch", 3, opened)
+        replay("pedal-footswitch", 3, closed)
         assert state()["available"] == before["available"]
         command("switch", 3, "assign", "slot-3")
         command("board", "-")
-        command("switch", 3, "press")  # Empty chain positions are inert.
+        command("switch", 3, "set", "off")  # Empty chain positions are inert.
+        command("board", "overdrive,fuzz,delay")
+        assert not state()["available"]["delay"]["bypassed"]
         command("encoder", 4, "clear")
         assert state()["encoders"][2]["pedal"] == "delay"
         assert state()["encoders"][3]["pedal"] is None
         before = state()
         invalid = [("encoder", "0", "press"), ("encoder", "5", "press"),
                    ("encoder", "2", "turn", "1.5"), ("encoder", "3", "assign", "delay", "invalid"),
-                   ("switch", "0", "press"), ("switch", "4", "press"),
-                   ("switch", "2", "assign", "missing"), ("switch", "2", "press", "extra")]
+                   ("switch", "0", "set", "on"), ("switch", "4", "set", "on"),
+                   ("switch", "2", "assign", "missing"), ("switch", "2", "set", "invalid"), ("switch", "2", "set", "on", "extra")]
         for args in invalid:
             result = subprocess.run([str(build / "pedalctl"), *args], env=env, capture_output=True)
             assert result.returncode != 0, args
@@ -111,4 +128,4 @@ with tempfile.TemporaryDirectory(prefix="riffline-controls-") as directory:
     finally:
         engine.terminate()
         engine.wait(timeout=5)
-print("Four independent encoders, three configurable switches, bounce/hold, routing and validation passed.")
+print("Four independent encoders, three configurable switches, latching startup/positions, bounce, routing and validation passed.")
