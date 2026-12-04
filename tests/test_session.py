@@ -35,6 +35,12 @@ with tempfile.TemporaryDirectory(prefix="riffline-session-") as folder:
         command("bypass", "limiter", "on")
         command("amount", ".6")
         command("encoder", "assign", "delay", "time")
+        command("encoder", "2", "assign", "noise-gate", "threshold")
+        command("encoder", "3", "assign", "limiter", "ceiling")
+        command("encoder", "4", "assign", "delay", "feedback")
+        command("switch", "1", "assign", "global")
+        command("switch", "2", "assign", "delay")
+        command("switch", "3", "assign", "-")
         command("tuner", "off")
         session("save")
         saved = root / "config/riffline/session.json"
@@ -42,11 +48,17 @@ with tempfile.TemporaryDirectory(prefix="riffline-session-") as folder:
         command("board", "fuzz")
         command("config", "delay", "time", "300")
         command("encoder", "assign", "fuzz", "drive")
+        command("encoder", "2", "clear")
+        command("encoder", "3", "clear")
+        command("encoder", "4", "clear")
+        command("switch", "1", "assign", "slot-1")
         session("restore")
         actual = state()
         for field in ("pedals", "settings", "amount", "enabled"):
             assert actual[field] == expected[field], field
         assert actual["encoder"]["pedal"] == "delay"
+        assert actual["encoders"] == expected["encoders"]
+        assert actual["switches"] == expected["switches"]
         assert actual["available"]["limiter"]["bypassed"]
         assert not actual["tuner"]["enabled"]
         before = state()
@@ -60,6 +72,21 @@ with tempfile.TemporaryDirectory(prefix="riffline-session-") as folder:
         session("restore", success=False)
         assert state()["settings"] == before["settings"]
         assert state()["enabled"] == before["enabled"]
+        assert state()["encoders"] == before["encoders"]
+        assert state()["switches"] == before["switches"]
+        invalid = dict(expected, switches=["global", "missing-pedal", None])
+        saved.write_text(json.dumps(invalid))
+        session("restore", success=False)
+        assert state()["switches"] == before["switches"]
+        # Sessions from the original single-encoder release still restore.
+        old_format = dict(expected)
+        old_format.pop("encoders")
+        old_format.pop("switches")
+        saved.write_text(json.dumps(old_format))
+        session("restore")
+        assert state()["encoder"]["pedal"] == "delay"
+        assert all(binding["pedal"] is None for binding in state()["encoders"][1:])
+        assert state()["switches"] == ["slot-1", "slot-2", "slot-3"]
         # Legacy settings remain readable and are saved under the product name.
         saved.unlink()
         legacy = root / "cache/ml-guitar-pedal/last-session.json"

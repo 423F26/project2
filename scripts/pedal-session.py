@@ -47,12 +47,24 @@ def validate(state):
         for value in settings[name].values():
             if type(value) not in (float, int) or not math.isfinite(value):
                 raise ValueError("invalid parameter value")
-    binding = state.get("encoder", {})
-    if not isinstance(binding, dict):
-        raise ValueError("invalid encoder assignment")
-    for key in ("pedal", "parameter"):
-        if binding.get(key) is not None and not isinstance(binding[key], str):
+    bindings = state.get("encoders", [state.get("encoder", {})])
+    if not isinstance(bindings, list) or not 1 <= len(bindings) <= 4:
+        raise ValueError("invalid encoder assignments")
+    for binding in bindings:
+        if not isinstance(binding, dict):
             raise ValueError("invalid encoder assignment")
+        for key in ("pedal", "parameter"):
+            if binding.get(key) is not None and not isinstance(binding[key], str):
+                raise ValueError("invalid encoder assignment")
+        if bool(binding.get("pedal")) != bool(binding.get("parameter")):
+            raise ValueError("incomplete encoder assignment")
+    switches = state.get("switches", ["slot-1", "slot-2", "slot-3"])
+    if not isinstance(switches, list) or len(switches) != 3:
+        raise ValueError("invalid switch assignments")
+    for target in switches:
+        if target is not None and (not isinstance(target, str) or
+                target not in ("global", "slot-1", "slot-2", "slot-3") and target not in available):
+            raise ValueError("invalid switch target")
 
 
 def apply(state):
@@ -66,10 +78,14 @@ def apply(state):
     command("board", ",".join(state["pedals"]) or "-")
     command("amount", state["amount"])
     command("tuner", "on" if state["tuner"]["enabled"] else "off")
-    command("encoder", "clear")
-    binding = state.get("encoder", {})
-    if binding.get("pedal") and binding.get("parameter"):
-        command("encoder", "assign", binding["pedal"], binding["parameter"])
+    bindings = state.get("encoders", [state.get("encoder", {})])
+    for index in range(4):
+        command("encoder", index + 1, "clear")
+        binding = bindings[index] if index < len(bindings) else {}
+        if binding.get("pedal") and binding.get("parameter"):
+            command("encoder", index + 1, "assign", binding["pedal"], binding["parameter"])
+    for index, target in enumerate(state.get("switches", ["slot-1", "slot-2", "slot-3"]), 1):
+        command("switch", index, "assign", target or "-")
     command("effect" if state["enabled"] else "clean")
 
 

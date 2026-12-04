@@ -133,12 +133,11 @@ printf '\nRiffline started %s\n' "$(date --iso-8601=seconds)"
 export LV2_PATH="$build_dir/lv2:${LV2_PATH:-$HOME/.lv2:/usr/local/lib/lv2:/usr/lib/lv2}"
 owned_engine=
 owned_ui=
-owned_encoder=
-owned_footswitch=
+owned_controllers=()
 session_ready=false
 cleanup() {
     trap '' INT TERM HUP
-    for child in "$owned_ui" "$owned_encoder" "$owned_footswitch"; do
+    for child in "$owned_ui" "${owned_controllers[@]}"; do
         if [[ -n "$child" ]]; then kill "$child" 2>/dev/null || true; wait "$child" 2>/dev/null || true; fi
     done
     if $session_ready; then python3 "$root/scripts/pedal-session.py" save || true; fi
@@ -170,14 +169,24 @@ if ! $preview; then
     session_ready=true
     if ! $no_audio; then
         if [[ -e "${PEDAL_ENCODER_CHIP:-/dev/gpiochip0}" && "${PEDAL_ENCODER_DISABLED:-0}" != 1 ]]; then
-            encoder_arguments=(--chip "${PEDAL_ENCODER_CHIP:-/dev/gpiochip0}" --edges-per-step "${PEDAL_ENCODER_EDGES:-4}")
-            if [[ "${PEDAL_ENCODER_REVERSE:-0}" == 1 ]]; then encoder_arguments+=(--reverse); fi
-            "$build_dir/pedal-encoder" "${encoder_arguments[@]}" 9>&- 3>&- &
-            owned_encoder=$!
+            for number in 1 2 3 4; do
+                disabled="PEDAL_ENCODER_${number}_DISABLED"
+                [[ "${!disabled:-0}" != 1 ]] || continue
+                edges="PEDAL_ENCODER_${number}_EDGES"
+                reverse="PEDAL_ENCODER_${number}_REVERSE"
+                encoder_arguments=(--index "$number" --chip "${PEDAL_ENCODER_CHIP:-/dev/gpiochip0}" --edges-per-step "${!edges:-${PEDAL_ENCODER_EDGES:-4}}")
+                if [[ "${!reverse:-${PEDAL_ENCODER_REVERSE:-0}}" == 1 ]]; then encoder_arguments+=(--reverse); fi
+                "$build_dir/pedal-encoder" "${encoder_arguments[@]}" 9>&- 3>&- &
+                owned_controllers+=("$!")
+            done
         fi
         if [[ -e "${PEDAL_FOOTSWITCH_CHIP:-/dev/gpiochip0}" && "${PEDAL_FOOTSWITCH_DISABLED:-0}" != 1 ]]; then
-            "$build_dir/pedal-footswitch" --chip "${PEDAL_FOOTSWITCH_CHIP:-/dev/gpiochip0}" --line "${PEDAL_FOOTSWITCH_LINE:-17}" 9>&- 3>&- &
-            owned_footswitch=$!
+            for number in 1 2 3; do
+                disabled="PEDAL_FOOTSWITCH_${number}_DISABLED"
+                [[ "${!disabled:-0}" != 1 ]] || continue
+                "$build_dir/pedal-footswitch" --index "$number" --chip "${PEDAL_FOOTSWITCH_CHIP:-/dev/gpiochip0}" 9>&- 3>&- &
+                owned_controllers+=("$!")
+            done
         fi
     fi
     ui_arguments+=(--live)

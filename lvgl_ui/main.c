@@ -82,8 +82,18 @@ static lv_obj_t * audio_mute_label;
 static bool output_muted;
 static lv_obj_t * config_status;
 static lv_obj_t * dial_summary;
-static char encoder_pedal[32], encoder_parameter[96];
-static bool encoder_online, encoder_bypassed;
+static unsigned selected_encoder;
+static char encoder_pedals[4][32], encoder_parameters[4][96];
+static bool encoders_online[4], encoders_bypassed[4];
+#define encoder_pedal (encoder_pedals[selected_encoder])
+#define encoder_parameter (encoder_parameters[selected_encoder])
+#define encoder_online (encoders_online[selected_encoder])
+#define encoder_bypassed (encoders_bypassed[selected_encoder])
+static lv_obj_t *encoder_selectors[4];
+static lv_obj_t *controls_overlay, *controls_status, *switch_dropdowns[3];
+static char switch_bindings[3][32] = {"slot-1", "slot-2", "slot-3"};
+static char switch_targets[44][32] = {"-", "global", "slot-1", "slot-2", "slot-3"};
+static unsigned switch_target_count = 5;
 static uint32_t config_message_until;
 static int config_pedal = -1;
 enum { DRIVE, TONE, MIX, LEVEL };
@@ -198,13 +208,22 @@ static bool read_state(void)
     if(!board || !json_object_is_type(board, json_type_array)) { json_object_put(root); return false; }
     enabled = json_object_get_boolean(json_object_object_get(root, "enabled"));
     amount = (int)lround(100 * json_object_get_double(json_object_object_get(root, "amount")));
-    json_object *binding = json_object_object_get(root, "encoder");
-    const char *bound_pedal = json_object_get_string(json_object_object_get(binding, "pedal"));
-    const char *bound_parameter = json_object_get_string(json_object_object_get(binding, "parameter"));
-    snprintf(encoder_pedal, sizeof(encoder_pedal), "%s", bound_pedal ? bound_pedal : "");
-    snprintf(encoder_parameter, sizeof(encoder_parameter), "%s", bound_parameter ? bound_parameter : "");
-    encoder_online = json_object_get_boolean(json_object_object_get(binding, "online"));
-    encoder_bypassed = json_object_get_boolean(json_object_object_get(binding, "bypassed"));
+    json_object *bindings = json_object_object_get(root, "encoders");
+    for(unsigned i = 0; i < 4; ++i) {
+        json_object *binding = bindings ? json_object_array_get_idx(bindings, i) :
+                               i == 0 ? json_object_object_get(root, "encoder") : NULL;
+        const char *bound_pedal = json_object_get_string(json_object_object_get(binding, "pedal"));
+        const char *bound_parameter = json_object_get_string(json_object_object_get(binding, "parameter"));
+        snprintf(encoder_pedals[i], sizeof(encoder_pedals[i]), "%s", bound_pedal ? bound_pedal : "");
+        snprintf(encoder_parameters[i], sizeof(encoder_parameters[i]), "%s", bound_parameter ? bound_parameter : "");
+        encoders_online[i] = json_object_get_boolean(json_object_object_get(binding, "online"));
+        encoders_bypassed[i] = json_object_get_boolean(json_object_object_get(binding, "bypassed"));
+    }
+    json_object *switches = json_object_object_get(root, "switches");
+    for(unsigned i = 0; switches && i < 3; ++i) {
+        const char *target = json_object_get_string(json_object_array_get_idx(switches, i));
+        snprintf(switch_bindings[i], sizeof(switch_bindings[i]), "%s", target ? target : "");
+    }
     json_object *tuner = json_object_object_get(root, "tuner");
     json_object *note = tuner ? json_object_object_get(tuner, "note") : NULL;
     tuner_enabled = tuner && json_object_get_boolean(json_object_object_get(tuner, "enabled"));
@@ -224,6 +243,14 @@ static bool read_state(void)
     }
     json_object *all = json_object_object_get(root, "settings");
     json_object *available = json_object_object_get(root, "available");
+    switch_target_count = 5;
+    if(available) {
+        json_object_object_foreach(available, id, value) {
+            (void)value;
+            if(switch_target_count < 44)
+                snprintf(switch_targets[switch_target_count++], sizeof(switch_targets[0]), "%s", id);
+        }
+    }
     for(int pedal = 0; pedal < PEDAL_COUNT; ++pedal) {
         json_object *info = available ? json_object_object_get(available, pedal_names[pedal]) : NULL;
         bypassed[pedal] = info && json_object_get_boolean(json_object_object_get(info, "bypassed"));
@@ -302,8 +329,8 @@ static void render_board(void)
     lv_obj_set_style_text_color(mode_button_label, color(enabled ? C_BG : C_TEXT), 0);
     lv_label_set_text_fmt(amount_label, "MIX  %d%%", amount);
     lv_slider_set_value(slider, amount, LV_ANIM_OFF);
-    lv_label_set_text_fmt(dial_summary, encoder_pedal[0] ? "DIAL / %s %s" : "DIAL / UNASSIGNED",
-                          encoder_pedal, encoder_parameter);
+    lv_label_set_text_fmt(dial_summary, encoder_pedal[0] ? "CONTROLS / DIAL %u %s" : "CONTROLS / DIAL %u UNASSIGNED",
+                          selected_encoder + 1, encoder_pedal);
     lv_obj_set_style_text_color(dial_summary, color(!encoder_pedal[0] ? C_MUTED : encoder_online ? C_ACCENT : C_GOLD), 0);
 }
 
@@ -526,7 +553,7 @@ static void dial_assign(lv_event_t *event)
     if(config_pedal < 0) return;
     if(live_mode) {
         char request[192], reply[32768];
-        snprintf(request, sizeof(request), "encoder assign %s %s", pedal_names[config_pedal], parameter_names[parameter]);
+        snprintf(request, sizeof(request), "encoder %u assign %s %s", selected_encoder + 1, pedal_names[config_pedal], parameter_names[parameter]);
         if(!command(request, reply, sizeof(reply))) {
             lv_label_set_text(config_status, "COULD NOT ASSIGN DIAL");
             config_message_until = lv_tick_get() + 3000;
@@ -544,8 +571,9 @@ static void dial_clear(lv_event_t *event)
 {
     (void)event;
     if(live_mode) {
-        char reply[32768];
-        if(!command("encoder clear", reply, sizeof(reply))) return;
+        char request[32], reply[32768];
+        snprintf(request, sizeof(request), "encoder %u clear", selected_encoder + 1);
+        if(!command(request, reply, sizeof(reply))) return;
     } else encoder_pedal[0] = encoder_parameter[0] = '\0';
     config_message_until = 0;
     config_refresh(NULL);
@@ -562,6 +590,11 @@ static void config_refresh(lv_timer_t *timer)
         lv_label_set_text(config_status, "PEDAL DISCONNECTED");
         return;
     }
+    for(unsigned i = 0; i < 4; ++i) {
+        lv_obj_set_style_bg_color(encoder_selectors[i], color(i == selected_encoder ? C_ACCENT : C_TILE), 0);
+        lv_obj_set_style_text_color(lv_obj_get_child(encoder_selectors[i], 0),
+                                    color(i == selected_encoder ? C_BG : C_TEXT), 0);
+    }
     for(int p = 0; p < PARAMETER_COUNT; ++p) {
         if(!config_sliders[p]) continue;
         int value = config_slider_value(config_pedal, p);
@@ -575,9 +608,96 @@ static void config_refresh(lv_timer_t *timer)
         lv_obj_set_style_text_color(dial_button_labels[p], color(assigned ? C_BG : C_ACCENT), 0);
     }
     if((int32_t)(config_message_until - lv_tick_get()) > 0) return;
-    if(!encoder_pedal[0]) lv_label_set_text(config_status, "TAP DIAL TO ASSIGN THE ENCODER");
-    else lv_label_set_text_fmt(config_status, "DIAL / %s %s%s", encoder_pedal, encoder_parameter,
+    if(!encoder_pedal[0]) lv_label_set_text_fmt(config_status, "DIAL %u / TAP A PARAMETER TO ASSIGN", selected_encoder + 1);
+    else lv_label_set_text_fmt(config_status, "DIAL %u / %s %s%s", selected_encoder + 1, encoder_pedal, encoder_parameter,
                               !encoder_online ? " / OFFLINE" : encoder_bypassed ? " / BYPASSED" : "");
+}
+
+static void encoder_selected(lv_event_t *event)
+{
+    selected_encoder = (unsigned)(uintptr_t)lv_event_get_user_data(event);
+    config_refresh(NULL);
+}
+
+static void controls_close(lv_event_t *event)
+{
+    (void)event;
+    lv_obj_delete_async(controls_overlay);
+    controls_overlay = NULL;
+    if(live_mode) refresh_state(NULL);
+}
+
+static void switch_selected(lv_event_t *event)
+{
+    unsigned index = (unsigned)(uintptr_t)lv_event_get_user_data(event);
+    unsigned choice = lv_dropdown_get_selected(switch_dropdowns[index]);
+    if(choice >= switch_target_count) return;
+    const char *target = switch_targets[choice];
+    if(live_mode) {
+        char request[80], reply[32768];
+        snprintf(request, sizeof(request), "switch %u assign %s", index + 1, target);
+        if(!command(request, reply, sizeof(reply))) {
+            lv_label_set_text(controls_status, "COULD NOT ASSIGN SWITCH");
+            return;
+        }
+    }
+    snprintf(switch_bindings[index], sizeof(switch_bindings[index]), "%s", !strcmp(target, "-") ? "" : target);
+    lv_label_set_text(controls_status, live_mode ? "ASSIGNMENT SAVED WITH SESSION ON EXIT" : "DEMO MODE / NO HARDWARE");
+}
+
+static void controls_open(lv_event_t *event)
+{
+    (void)event;
+    if(controls_overlay) return;
+    if(live_mode && !read_state()) return;
+    if(!live_mode) {
+        switch_target_count = 5;
+        for(int i = 0; i < PEDAL_COUNT; ++i)
+            snprintf(switch_targets[switch_target_count++], sizeof(switch_targets[0]), "%s", pedal_names[i]);
+    }
+    controls_overlay = box(lv_screen_active(), 0, 0, WIDTH, HEIGHT, C_BG, 0);
+    lv_obj_t *panel = box(controls_overlay, 94, 45, 612, 390, C_CARD, 20);
+    label(panel, "PHYSICAL CONTROLS", 28, 22, &lv_font_montserrat_20, C_ACCENT);
+    label(panel, "Momentary switches toggle bypass once per press", 28, 60, &lv_font_montserrat_12, C_MUTED);
+    label(panel, "Assign encoders in pedal settings: choose DIAL 1-4", 28, 82, &lv_font_montserrat_12, C_MUTED);
+    lv_obj_t *close = box(panel, 541, 16, 44, 44, C_TILE, 10);
+    button_label(close, LV_SYMBOL_CLOSE, &lv_font_montserrat_20, C_TEXT);
+    lv_obj_set_clickable(close, true);
+    lv_obj_add_event_cb(close, controls_close, LV_EVENT_CLICKED, NULL);
+    char options[1800] = "UNASSIGNED\nGLOBAL BYPASS\nCHAIN POSITION 1\nCHAIN POSITION 2\nCHAIN POSITION 3";
+    for(unsigned i = 5; i < switch_target_count; ++i) {
+        strcat(options, "\n");
+        strcat(options, switch_targets[i]);
+    }
+    static const unsigned gpios[] = {4, 17, 27};
+    for(unsigned i = 0; i < 3; ++i) {
+        char title[48];
+        snprintf(title, sizeof(title), "SWITCH %u / GPIO %u", i + 1, gpios[i]);
+        label(panel, title, 30, 133 + (int)i * 64, &lv_font_montserrat_14, C_TEXT);
+        lv_obj_t *dropdown = lv_dropdown_create(panel);
+        switch_dropdowns[i] = dropdown;
+        lv_obj_set_pos(dropdown, 270, 118 + (int)i * 64);
+        lv_obj_set_size(dropdown, 310, 48);
+        lv_dropdown_set_options(dropdown, options);
+        lv_obj_set_style_bg_color(dropdown, color(C_TILE), 0);
+        lv_obj_set_style_border_color(dropdown, color(C_LINE), 0);
+        lv_obj_set_style_text_color(dropdown, color(C_TEXT), 0);
+        lv_obj_set_style_text_font(dropdown, &lv_font_montserrat_14, 0);
+        lv_obj_t *list = lv_dropdown_get_list(dropdown);
+        lv_obj_set_style_bg_color(list, color(C_CARD), 0);
+        lv_obj_set_style_border_color(list, color(C_LINE), 0);
+        lv_obj_set_style_text_color(list, color(C_TEXT), 0);
+        lv_obj_set_style_text_font(list, &lv_font_montserrat_14, 0);
+        lv_obj_set_style_max_height(list, 220, 0);
+        lv_obj_set_style_bg_color(list, color(C_ACCENT), LV_PART_SELECTED | LV_STATE_CHECKED);
+        lv_obj_set_style_text_color(list, color(C_BG), LV_PART_SELECTED | LV_STATE_CHECKED);
+        for(unsigned target = 0; target < switch_target_count; ++target)
+            if(!strcmp(switch_bindings[i][0] ? switch_bindings[i] : "-", switch_targets[target]))
+                lv_dropdown_set_selected(dropdown, target);
+        lv_obj_add_event_cb(dropdown, switch_selected, LV_EVENT_VALUE_CHANGED, (void *)(uintptr_t)i);
+    }
+    controls_status = label(panel, "Named pedals keep their target when the chain is reordered", 30, 340,
+                            &lv_font_montserrat_12, C_MUTED);
 }
 
 static void config_close(lv_event_t * event)
@@ -607,7 +727,16 @@ static void config_open(lv_event_t * event)
     char heading[48];
     snprintf(heading, sizeof(heading), "%s  /  SETTINGS", pedal_titles[pedal]);
     label(panel, heading, 28, 22, &lv_font_montserrat_20, pedal_colors[pedal]);
-    label(panel, "Tap DIAL to assign / press the button to bypass its pedal", 28, 53, &lv_font_montserrat_12, C_MUTED);
+    label(panel, "Select a dial, then tap DIAL beside a parameter", 28, 49, &lv_font_montserrat_12, C_MUTED);
+    for(unsigned i = 0; i < 4; ++i) {
+        lv_obj_t *selector = box(panel, 30 + (int)i * 112, 68, 104, 32, C_TILE, 7);
+        encoder_selectors[i] = selector;
+        char title[16];
+        snprintf(title, sizeof(title), "DIAL %u", i + 1);
+        button_label(selector, title, &lv_font_montserrat_12, C_TEXT);
+        lv_obj_set_clickable(selector, true);
+        lv_obj_add_event_cb(selector, encoder_selected, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
+    }
     lv_obj_t * close = box(panel, 541, 16, 44, 44, C_TILE, 10);
     lv_obj_set_clickable(close, true);
     lv_obj_add_event_cb(close, config_close, LV_EVENT_CLICKED, NULL);
@@ -619,7 +748,7 @@ static void config_open(lv_event_t * event)
     while(rows < 4 && pedal_parameters[pedal][rows] >= 0) rows++;
     for(int row = 0; row < rows; ++row) {
         int parameter = pedal_parameters[pedal][row];
-        int y = 94 + row * 69;
+        int y = 120 + row * 61;
         label(panel, titles[parameter], 30, y, &lv_font_montserrat_14, C_TEXT);
         lv_obj_t * control = lv_slider_create(panel);
         config_sliders[parameter] = control;
@@ -915,7 +1044,10 @@ static void build_ui(void)
     label(screen, "02  /  PEDAL LIBRARY", 47, 344, &lv_font_montserrat_14, C_MUTED);
     dial_summary = label(screen, "DIAL / UNASSIGNED", 285, 346, &lv_font_montserrat_12, C_MUTED);
     lv_obj_set_width(dial_summary, 235);
-    lv_obj_set_height(dial_summary, 18);
+    lv_obj_set_height(dial_summary, 24);
+    lv_obj_set_clickable(dial_summary, true);
+    lv_obj_set_ext_click_area(dial_summary, 8);
+    lv_obj_add_event_cb(dial_summary, controls_open, LV_EVENT_CLICKED, NULL);
     lv_label_set_long_mode(dial_summary, LV_LABEL_LONG_DOT);
     lv_obj_t * library_button = box(screen, 47, 373, 473, 61, C_TILE, 12);
     lv_obj_set_clickable(library_button, true);
@@ -1064,7 +1196,31 @@ int main(int argc, char ** argv)
         lv_obj_send_event(dial_buttons[THRESHOLD], LV_EVENT_CLICKED, NULL);
         if(!read_state() || strcmp(encoder_pedal, "noise-gate") || strcmp(encoder_parameter, "threshold")) return 19;
         dial_clear(NULL);
+        /* The four selectors assign and clear independent engine bindings. */
+        for(unsigned index = 0; index < 4; ++index) {
+            lv_obj_send_event(encoder_selectors[index], LV_EVENT_CLICKED, NULL);
+            lv_obj_send_event(dial_buttons[THRESHOLD], LV_EVENT_CLICKED, NULL);
+            if(!read_state() || strcmp(encoder_pedal, "noise-gate") ||
+               strcmp(encoder_parameter, "threshold")) return 20;
+        }
+        dial_clear(NULL);
+        if(!read_state() || encoder_pedal[0] || !encoder_pedals[0][0] ||
+           !encoder_pedals[1][0] || !encoder_pedals[2][0]) return 21;
+        selected_encoder = 0;
+        dial_clear(NULL);
         config_close(NULL);
+        lv_timer_handler();
+        controls_open(NULL);
+        if(!controls_overlay) return 22;
+        /* Configure all three switches through their actual dropdown events. */
+        const unsigned choices[] = {1, 2, 0};
+        const char *targets[] = {"global", "slot-1", ""};
+        for(unsigned index = 0; index < 3; ++index) {
+            lv_dropdown_set_selected(switch_dropdowns[index], choices[index]);
+            lv_obj_send_event(switch_dropdowns[index], LV_EVENT_VALUE_CHANGED, NULL);
+            if(!read_state() || strcmp(switch_bindings[index], targets[index])) return 23;
+        }
+        controls_close(NULL);
         lv_timer_handler();
         tuner_open(NULL);
         bool original_tracking = tuner_enabled;
@@ -1097,7 +1253,7 @@ int main(int argc, char ** argv)
         if(strcmp(lv_label_get_text(tuner_note_label), "--") || !lv_obj_is_hidden(tuner_needle)) return 24;
         tuner_close(NULL);
         lv_timer_handler();
-        puts("Native eight-pedal layout, noise gate controls, tuner numeric/flat/sharp labels, bypass and encoder controls passed.");
+        puts("Native eight-pedal layout, noise gate controls, tuner numeric/flat/sharp labels, bypass, four encoder assignments and configurable switches passed.");
         lv_deinit();
         return 0;
     }

@@ -3,6 +3,8 @@ set -euo pipefail
 engine=$1
 ui=$2
 ctl=$3
+# Exercise the real UI without requiring a desktop or GPU on the test runner.
+export SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software
 tmp=$(mktemp -d)
 engine_pid=
 cleanup() {

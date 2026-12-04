@@ -65,6 +65,9 @@ bool engine_init(Engine *engine, int rate, size_t block, double clean_level)
     engine->clean_level = clean_level;
     engine->amount = engine->wet = engine->target = 1;
     engine->enabled = true;
+    strcpy(engine->switches[0], "slot-1");
+    strcpy(engine->switches[1], "slot-2");
+    strcpy(engine->switches[2], "slot-3");
     engine->fade_samples = (size_t)rate / 100;
     engine->pedal_count = BUILTIN_COUNT;
     for(size_t i = 0; i < BUILTIN_COUNT; ++i) {
@@ -252,26 +255,30 @@ bool engine_config(Engine *engine, Pedal *pedal, const char *name, double value)
     return true;
 }
 
-bool engine_encoder_assign(Engine *engine, const char *id, const char *parameter)
+bool engine_encoder_assign_at(Engine *engine, unsigned index, const char *id, const char *parameter)
 {
+    if(index >= ENCODER_COUNT) return false;
+    EncoderBinding *binding = &engine->encoders[index];
     ParameterInfo info;
-    if(!id || !parameter || strlen(id) >= sizeof(engine->encoder_pedal) ||
-       strlen(parameter) >= sizeof(engine->encoder_parameter) ||
+    if(!id || !parameter || strlen(id) >= sizeof(binding->pedal) ||
+       strlen(parameter) >= sizeof(binding->parameter) ||
        !engine_parameter_info(engine, engine_find(engine, id), parameter, &info)) return false;
-    strcpy(engine->encoder_pedal, id);
-    strcpy(engine->encoder_parameter, parameter);
+    strcpy(binding->pedal, id);
+    strcpy(binding->parameter, parameter);
     return true;
 }
 
-bool engine_encoder_turn(Engine *engine, int steps)
+bool engine_encoder_turn_at(Engine *engine, unsigned index, int steps)
 {
-    Pedal *pedal = engine_find(engine, engine->encoder_pedal);
+    if(index >= ENCODER_COUNT) return false;
+    EncoderBinding *binding = &engine->encoders[index];
+    Pedal *pedal = engine_find(engine, binding->pedal);
     ParameterInfo info;
     if(steps < -1000 || steps > 1000 ||
-       !engine_parameter_info(engine, pedal, engine->encoder_parameter, &info)) return false;
+       !engine_parameter_info(engine, pedal, binding->parameter, &info)) return false;
     if(!steps) return true;
     double value = info.value + steps * info.step;
-    if(strcmp(pedal->id, "octave") == 0 && strcmp(engine->encoder_parameter, "pitch") == 0) {
+    if(strcmp(pedal->id, "octave") == 0 && strcmp(binding->parameter, "pitch") == 0) {
         int index = info.value < .75 ? 0 : info.value > 1.5 ? 2 : 1;
         index += steps;
         if(index < 0) index = 0;
@@ -280,7 +287,7 @@ bool engine_encoder_turn(Engine *engine, int steps)
     } else if(pedal->kind == LV2) {
         for(size_t i = 0; i < pedal->control_count; ++i) {
             ControlPort *port = &pedal->controls[i];
-            if(strcmp(port->symbol, engine->encoder_parameter) != 0) continue;
+            if(strcmp(port->symbol, binding->parameter) != 0) continue;
             if(port->enumeration && !lv2_encoder_choice(pedal, port, steps, &value)) return false;
             if(port->toggled && steps) value = steps > 0 ? 1 : 0;
             else if(port->integer) value = round(value);
@@ -288,14 +295,24 @@ bool engine_encoder_turn(Engine *engine, int steps)
     }
     if(info.has_minimum) value = fmax(info.minimum, value);
     if(info.has_maximum) value = fmin(info.maximum, value);
-    return engine_config(engine, pedal, engine->encoder_parameter, value);
+    return engine_config(engine, pedal, binding->parameter, value);
 }
 
-bool engine_encoder_press(Engine *engine)
+bool engine_encoder_press_at(Engine *engine, unsigned index)
 {
-    Pedal *pedal = engine_find(engine, engine->encoder_pedal);
+    if(index >= ENCODER_COUNT) return false;
+    EncoderBinding *binding = &engine->encoders[index];
+    Pedal *pedal = engine_find(engine, binding->pedal);
     return pedal && engine_set_bypass(engine, pedal, !pedal->bypassed);
 }
+
+/* Legacy commands address the first physical encoder. */
+bool engine_encoder_assign(Engine *engine, const char *id, const char *parameter)
+{ return engine_encoder_assign_at(engine, 0, id, parameter); }
+bool engine_encoder_turn(Engine *engine, int steps)
+{ return engine_encoder_turn_at(engine, 0, steps); }
+bool engine_encoder_press(Engine *engine)
+{ return engine_encoder_press_at(engine, 0); }
 
 static void process_builtin(Engine *engine, Pedal *pedal, const int16_t *input, int16_t *output, size_t count)
 {

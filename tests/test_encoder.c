@@ -82,7 +82,7 @@ static void binding_tests(void)
     CHECK(!engine_find(engine, "overdrive")->bypassed && engine->enabled);
     CHECK(engine_encoder_press(engine) && !engine_find(engine, "fuzz")->bypassed);
     CHECK(!engine_encoder_assign(engine, "fuzz", "mix"));
-    CHECK(strcmp(engine->encoder_pedal, "fuzz") == 0 && strcmp(engine->encoder_parameter, "drive") == 0);
+    CHECK(strcmp(engine->encoders[0].pedal, "fuzz") == 0 && strcmp(engine->encoders[0].parameter, "drive") == 0);
     CHECK(!engine_encoder_turn(engine, 1001));
 
     char error[256];

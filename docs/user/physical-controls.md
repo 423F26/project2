@@ -1,90 +1,158 @@
-# Physical dial and bypass button
+# Physical controls
 
-Riffline supports one mechanical rotary encoder and a separate button on these
-BCM GPIO numbers:
+Riffline supports four independent rotary encoders with push buttons and three
+momentary switches. These are **BCM GPIO numbers**, with physical header pins
+shown in parentheses:
 
-| Contact | BCM GPIO | Physical header pin |
-| --- | ---: | ---: |
-| Encoder A | 23 | 16 |
-| Encoder B | 24 | 18 |
-| Button signal | 25 | 22 |
-| Encoder common and button's other terminal | Ground | For example, 6 |
+| Control | A | B | Button / switch |
+| --- | --- | --- | --- |
+| Encoder 1 | GPIO10 (19) | GPIO9 (21) | GPIO22 (15) |
+| Encoder 2 | GPIO6 (31) | GPIO13 (33) | GPIO5 (29) |
+| Encoder 3 | GPIO23 (16) | GPIO24 (18) | GPIO26 (37) |
+| Encoder 4 | GPIO8 (24) | GPIO7 (26) | GPIO25 (22) |
+| Switch 1 | — | — | GPIO4 (7) |
+| Switch 2 | — | — | GPIO17 (11) |
+| Switch 3 | — | — | GPIO27 (13) |
 
-The controller requests only GPIO23, GPIO24 and GPIO25 as **inputs with internal
-pull-ups**. The contacts connect them to ground. A bare mechanical encoder needs
-no supply connection. These pins are separate from the ADAC's GPIO2/3 I2C and
-GPIO18–21 I2S signals. Raspberry Pi GPIO uses 3.3 V and is not 5 V tolerant; see
-the [official GPIO documentation](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html).
+Each encoder common and one side of its button connect to ground. Each momentary
+switch connects its GPIO common contact to ground when pressed. The controller
+uses **inputs with internal pull-ups**, so grounded means pressed. No supply
+connection is needed for bare mechanical contacts. These inputs do not overlap
+the ADAC's GPIO2/3 I2C or GPIO18–21 I2S pins.
 
-## Assign a parameter
+## Configure in the app
 
-1. Add the pedal to the board and open its settings using the cog.
-2. Tap **DIAL** beside the parameter you want to control. The selected button
-   turns green. Assigning another parameter replaces the previous assignment.
-3. Turn the physical encoder to change that parameter. The open settings panel
-   updates live, and changes stay within the parameter's range.
-4. Press the GPIO25 button to bypass or un-bypass the **assigned pedal**. It
-   does not toggle the whole board or change the assignment. A held press does
-   not repeat.
+Tap **CONTROLS** in the pedal-library heading to configure the three switches.
+Each dropdown can select:
 
-**CLEAR DIAL** removes the assignment. An unassigned dial/button does not change
-any pedal. The library heading shows the current assignment; the settings footer
-also shows whether the controller is offline or the assigned pedal is bypassed.
-An assigned pedal outside the active board can still have its settings changed,
-but it must be on the board to affect the sound.
+- **UNASSIGNED**: no action.
+- **GLOBAL BYPASS**: toggle the entire board between effect and clean signal.
+- **CHAIN POSITION 1–3**: toggle bypass for whichever pedal currently occupies
+  that position; an empty position does nothing.
+- A named pedal: toggle that pedal's bypass, keeping the target when reordered.
+  Loaded LV2 plugins also appear in this list.
 
-Use `pedalctl encoder assign ID PARAMETER` and `pedalctl encoder clear`
-for imported LV2 effects. Continuous controls use their declared
-ranges; integer, toggle and enumerated LV2 controls use suitable steps. Octave
-pitch switches between down, original and up. Read-only output meters cannot
-be assigned.
+The defaults are chain positions 1, 2 and 3 respectively. The switches are
+momentary: each debounced press toggles once; holding or releasing does not
+repeat the action. No LED output is driven.
 
-The assignment is saved with the pedal session when Riffline exits normally and
-restored on its next desktop/boot launch, after any saved LV2 plugins are loaded.
+To configure an encoder:
+
+1. Open a pedal's settings using its cog.
+2. Select **DIAL 1**, **DIAL 2**, **DIAL 3**, or **DIAL 4**.
+3. Tap **DIAL** beside the parameter to assign it to the selected encoder.
+4. Turn that encoder to change the parameter. Its button toggles bypass for its
+   assigned pedal.
+
+**CLEAR DIAL** clears only the selected encoder. Changing an assignment leaves
+the other encoders alone. Unassigned encoders do nothing. Encoders can control
+different parameters on the same pedal or parameters on separate pedals.
+The settings footer shows the selected encoder's assignment, bypass and online
+status. An assigned pedal must be in the chain to affect the sound.
+
+All seven assignments save with the session on normal app exit and restore at
+next launch. Sessions from the previous single-encoder version restore their
+assignment to **encoder 1**, with encoders 2–4 unassigned and default switches.
 
 ## Startup and calibration
 
-`run-pedal.sh` builds and starts `pedal-encoder` alongside the engine, and stops
-it when the UI closes. It releases the GPIO inputs on exit. A missing or busy
-GPIO device disables the physical controller without stopping audio; the
-settings footer reports **OFFLINE**. GPIO request errors appear in
+`run-pedal.sh` starts four `pedal-encoder` processes and three `pedal-footswitch`
+processes when the GPIO devices exist. Each owns only its own pins and releases
+them on exit. A missing or busy input disables that controller without stopping
+audio or the other controllers. Errors appear in
 `~/.local/state/riffline/launcher.log`.
 
-The decoder rejects invalid quadrature jumps and cancels contact bounce. It uses
-four valid edges per step by default, and a 30 ms stable interval for the button.
-Turns are coalesced into at most 25 parameter updates per second. The GPIO event
-loop runs in a separate process using the
-[Linux GPIO character-device API](https://kernel.org/doc/html/latest/userspace-api/gpio/chardev.html).
+The encoder decoder rejects invalid quadrature jumps and cancels contact bounce.
+It defaults to four valid edges per detent and coalesces turns into at most 25
+parameter updates per second. Buttons and momentary switches use a 30 ms stable
+interval; a contact held at startup must be released before it can trigger a new
+press. Switch inputs are sampled every 5 ms. The controllers use Linux's GPIO
+character-device v2 API directly; `gpiomon` is no longer required.
 
-Close Riffline before testing these launcher options:
+Close Riffline before changing these launcher options:
 
 ```sh
-# Reverse the dial if clockwise currently decreases the value.
-PEDAL_ENCODER_REVERSE=1 ./run-pedal.sh
+# Reverse only encoder 3 if clockwise decreases its value.
+PEDAL_ENCODER_3_REVERSE=1 ./run-pedal.sh
 
-# For encoders whose detents use two transitions instead of four.
-PEDAL_ENCODER_EDGES=2 ./run-pedal.sh
+# Use two transitions per detent for only encoder 2.
+PEDAL_ENCODER_2_EDGES=2 ./run-pedal.sh
 
-# Disable the physical controls while keeping the touchscreen and audio.
-PEDAL_ENCODER_DISABLED=1 ./run-pedal.sh
+# Disable an individual controller.
+PEDAL_ENCODER_4_DISABLED=1 PEDAL_FOOTSWITCH_2_DISABLED=1 ./run-pedal.sh
+
+# Disable all encoders and switches.
+PEDAL_ENCODER_DISABLED=1 PEDAL_FOOTSWITCH_DISABLED=1 ./run-pedal.sh
 ```
 
-`PEDAL_ENCODER_CHIP` can override `/dev/gpiochip0`. The controller checks that the
-requested lines are free and named GPIO23/24/25 before claiming them. It never
-requests an output direction or writes the ADAC's I2C registers.
+`PEDAL_ENCODER_REVERSE` and `PEDAL_ENCODER_EDGES` set defaults for all four
+encoders; the numbered versions override them. `PEDAL_ENCODER_CHIP` and
+`PEDAL_FOOTSWITCH_CHIP` override `/dev/gpiochip0` for their respective groups.
+The previous `PEDAL_FOOTSWITCH_LINE` override has been replaced by the fixed
+three-switch wiring above.
 
-## CLI
+## Test later on the Pi
 
-For the running pedal:
+1. Copy the updated source checkout to the Pi and close any running Riffline.
+2. Run `./run-pedal.sh --rebuild` on the Pi to rebuild for its CPU.
+3. Assign four parameters using the numbered DIAL selectors. Turn each encoder
+   both ways and check that only its assigned parameter changes. Press each
+   encoder button to check its assigned pedal's bypass.
+4. Configure the switches in **CONTROLS**. Test a short press, a held press,
+   release, and a second press. Each press should toggle exactly once.
+5. Reorder the chain to check chain-position targets; named targets should stay
+   attached to the named pedal. Close and reopen Riffline to check restoration.
+
+If a controller cannot claim its inputs, inspect `gpioinfo` and the launcher log.
+GPIO7–10 are also used by SPI0, so encoders 1 and 4 need those pins free from
+SPI or other consumers. The software refuses busy lines; it does not change Pi
+boot configuration or force another driver to release them. The desktop user
+also needs permission to access the selected `/dev/gpiochip*` device.
+
+The laptop build and replay tests validate decoding and command routing. Actual
+GPIO edges, wiring, electrical behavior and audio switching still need the Pi.
+
+## CLI and laptop replay tests
+
+For a running pedal:
 
 ```sh
-# The CLI uses the same default socket as the launcher.
-./build/release/pedalctl encoder assign delay time
-./build/release/pedalctl encoder turn 1
-./build/release/pedalctl encoder press
-./build/release/pedalctl encoder clear
+./build/release/pedalctl encoder 1 assign delay time
+./build/release/pedalctl encoder 2 assign delay feedback
+./build/release/pedalctl encoder 3 assign fuzz drive
+./build/release/pedalctl encoder 4 assign limiter ceiling
+./build/release/pedalctl encoder 4 turn 1
+./build/release/pedalctl encoder 4 press
+./build/release/pedalctl encoder 4 clear
+./build/release/pedalctl switch 1 assign global
+./build/release/pedalctl switch 2 assign delay
+./build/release/pedalctl switch 3 assign slot-3
+./build/release/pedalctl switch 1 press
 ./build/release/pedalctl state
 ```
 
-The `encoder` object in `state` reports the assignment, current value, controller
-heartbeat, pedal bypass state, and whether the pedal is in the active board.
+Use `switch N assign -` to disable a switch. Legacy unnumbered `encoder` commands
+still address encoder 1. Imported LV2 controls can be assigned through the CLI;
+continuous, integer, toggle, enumeration and Octave pitch parameters retain their
+existing ranges and stepping. Read-only output meters cannot be assigned.
+
+State includes `encoders` (four bindings) and `switches` (three target IDs or null).
+The legacy `encoder` field mirrors encoder 1. Each encoder reports its own
+heartbeat, value, active-chain status and assigned pedal bypass.
+
+Build and run local tests without Pi hardware:
+
+```sh
+./scripts/build-pedal.sh
+ctest --test-dir build/release --output-on-failure
+./run-pedal.sh --preview --windowed
+```
+
+The `riffline-physical-controls` suite replays turns and button/switch bounce
+through all seven controllers into a real no-audio engine. The session suite
+checks assignment persistence and old-session migration; the native suite checks
+the numbered DIAL selectors and switch dropdowns. Manual replay is also available:
+`pedal-encoder --index N --replay FILE` takes `ms A B button_level` records;
+`pedal-footswitch --index N --replay FILE` takes `ms switch_level` records.
+Levels are 1 for open and 0 for grounded, timestamps must be nondecreasing, and
+these replay modes never request GPIO pins.

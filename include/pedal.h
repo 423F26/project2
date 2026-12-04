@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include "tuner.h"
 
+#define ENCODER_COUNT 4
 #define MAX_PEDALS 39
 #define MAX_ACTIVE 32
 #define MAX_PORTS 128
@@ -56,6 +57,11 @@ typedef struct {
 } Pedal;
 
 typedef struct {
+    char pedal[32], parameter[96];
+    uint64_t heartbeat_ns;
+} EncoderBinding;
+
+typedef struct {
     int rate;
     size_t block;
     double clean_level, amount, wet, target;
@@ -70,8 +76,8 @@ typedef struct {
     LilvWorld *world;
     MidiQueue midi;
     Tuner tuner;
-    char encoder_pedal[32], encoder_parameter[96];
-    uint64_t encoder_heartbeat_ns;
+    EncoderBinding encoders[ENCODER_COUNT];
+    char switches[3][32];
     int16_t scratch_a[MAX_BLOCK], scratch_b[MAX_BLOCK], old[MAX_BLOCK];
     float lv2_in[MAX_BLOCK], lv2_out[MAX_BLOCK];
 } Engine;
@@ -83,6 +89,9 @@ bool engine_set_board(Engine *engine, const size_t *indices, size_t count);
 bool engine_set_bypass(Engine *engine, Pedal *pedal, bool bypassed);
 bool engine_config(Engine *engine, Pedal *pedal, const char *name, double value);
 bool engine_parameter_info(Engine *engine, Pedal *pedal, const char *name, ParameterInfo *info);
+bool engine_encoder_assign_at(Engine *engine, unsigned index, const char *pedal, const char *parameter);
+bool engine_encoder_turn_at(Engine *engine, unsigned index, int steps);
+bool engine_encoder_press_at(Engine *engine, unsigned index);
 bool engine_encoder_assign(Engine *engine, const char *pedal, const char *parameter);
 bool engine_encoder_turn(Engine *engine, int steps);
 bool engine_encoder_press(Engine *engine);

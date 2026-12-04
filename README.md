@@ -1,6 +1,6 @@
 # Riffline
 
-Riffline turns a Raspberry Pi, an ADAC audio board, and an 800×480 touchscreen into a standalone guitar pedal board. One native interface controls the signal chain, tuner, audio levels, and assignable physical dial. The engine uses deterministic C audio processing and runs locally.
+Riffline turns a Raspberry Pi, an ADAC audio board, and an 800×480 touchscreen into a standalone guitar pedal board. One native interface controls the signal chain, tuner, audio levels, and four assignable physical dials. The engine uses deterministic C audio processing and runs locally.
 
 The pedal includes Overdrive, Fuzz, Delay, Tremolo, Chorus, Limiter, Noise Gate, and a bundled Octave effect. Add effects from the library, drag to reorder them, tap a cog to change settings, and tap a pedal's LED to bypass it. Global bypass and mix control the whole chain. Settings restore at launch and save when the pedal closes normally.
 
@@ -12,7 +12,7 @@ Install the build and runtime dependencies:
 
 ```sh
 sudo apt install build-essential cmake pkg-config git python3 jq \
-  libasound2-dev liblilv-dev libjson-c-dev libsdl2-dev gpiod
+  libasound2-dev liblilv-dev libjson-c-dev libsdl2-dev
 ```
 
 From this checkout, build and install the desktop shortcut as the desktop user:
@@ -38,7 +38,7 @@ Escape or the interface's exit button closes the pedal, saves the session, and s
 - **SIGNAL ON/BYPASSED** controls the whole board. **MIX** blends the effects with the clean guitar.
 - **TUNER** reads the clean input before effects, using A4 = 440 Hz. Tracking can be disabled independently.
 - **AUDIO** adjusts ADAC output volume, mute, and input gain, and saves those hardware settings separately from the effect chain.
-- **DIAL** assigns a parameter to the rotary encoder on BCM GPIO23/24. Its button on GPIO25 bypasses the assigned pedal. The footswitch on GPIO17 controls global bypass.
+- **DIAL 1–4** in pedal settings selects one of four independent encoders; tap **DIAL** beside a parameter to assign it. Each encoder button bypasses its assigned pedal. **CONTROLS** in the library heading assigns the three momentary switches to global bypass, chain positions, or named pedals.
 
 See [physical controls](docs/user/physical-controls.md) for wiring and calibration. The launcher starts physical controllers when their GPIO devices exist; `PEDAL_ENCODER_DISABLED=1` and `PEDAL_FOOTSWITCH_DISABLED=1` disable them individually.
 
@@ -99,7 +99,7 @@ ctest --test-dir build/release --output-on-failure
 
 The default CMake build includes the native interface. For engine-only development without SDL/LVGL, use `./scripts/build-pedal.sh --headless`. `RIFFLINE_BUILD_DIR` selects an alternate build directory.
 
-Tests cover DSP and crossfades, tuner/MIDI behavior, LV2 plugins, encoder input, mixer-setting validation, the Unix command protocol, session recovery, launcher lifecycle, and native UI controls. Hardware audio quality, analogue round-trip latency, and GPIO operation require testing on the assembled Pi pedal. Earlier Pi deployment evidence is recorded in the hardware guide; these software changes still need an on-device check.
+Tests cover DSP and crossfades, tuner/MIDI behavior, LV2 plugins, all four encoder inputs and three configurable switches, mixer-setting validation, the Unix command protocol, session recovery, launcher lifecycle, and native UI controls. Hardware audio quality, analogue round-trip latency, and GPIO operation require testing on the assembled Pi pedal. Earlier Pi deployment evidence is recorded in the hardware guide; these software changes still need an on-device check.
 
 The runtime is in `src/` and `include/`, the native UI in `lvgl_ui/`, and tests in `tests/`. The current KiCad project and fabrication outputs are under `HW/piADAC/`. See the [release audit and recovery guide](docs/dev/release.md), [architecture](docs/dev/architecture.md), the [release roadmap](docs/dev/roadmap.md), and the [portfolio](docs/PORTFOLIO.md).
 

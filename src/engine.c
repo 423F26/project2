@@ -132,17 +132,18 @@ static uint64_t monotonic_ns(void)
     return (uint64_t)now.tv_sec * 1000000000 + (uint64_t)now.tv_nsec;
 }
 
-static json_object *encoder_state(Engine *engine)
+static json_object *encoder_state(Engine *engine, unsigned index)
 {
     json_object *object = json_object_new_object();
-    Pedal *pedal = engine_find(engine, engine->encoder_pedal);
+    EncoderBinding *binding = &engine->encoders[index];
+    Pedal *pedal = engine_find(engine, binding->pedal);
     ParameterInfo info;
-    bool assigned = engine_parameter_info(engine, pedal, engine->encoder_parameter, &info);
+    bool assigned = engine_parameter_info(engine, pedal, binding->parameter, &info);
     json_object_object_add(object, "pedal", assigned ? json_object_new_string(pedal->id) : NULL);
-    json_object_object_add(object, "parameter", assigned ? json_object_new_string(engine->encoder_parameter) : NULL);
+    json_object_object_add(object, "parameter", assigned ? json_object_new_string(binding->parameter) : NULL);
     json_object_object_add(object, "value", assigned ? json_object_new_double(info.value) : NULL);
-    json_object_object_add(object, "online", json_object_new_boolean(engine->encoder_heartbeat_ns &&
-                           monotonic_ns() - engine->encoder_heartbeat_ns < 3000000000ULL));
+    json_object_object_add(object, "online", json_object_new_boolean(binding->heartbeat_ns &&
+                           monotonic_ns() - binding->heartbeat_ns < 3000000000ULL));
     json_object_object_add(object, "bypassed", json_object_new_boolean(assigned && pedal->bypassed));
     bool active = false;
     for(size_t i = 0; i < engine->active_count; ++i)
@@ -156,7 +157,14 @@ static json_object *state(Engine *engine)
     json_object *root = json_object_new_object();
     json_object_object_add(root, "enabled", json_object_new_boolean(engine->enabled));
     json_object_object_add(root, "amount", json_object_new_double(engine->amount));
-    json_object_object_add(root, "encoder", encoder_state(engine));
+    json_object_object_add(root, "encoder", encoder_state(engine, 0));
+    json_object *encoders = json_object_new_array();
+    for(unsigned i = 0; i < ENCODER_COUNT; ++i) json_object_array_add(encoders, encoder_state(engine, i));
+    json_object_object_add(root, "encoders", encoders);
+    json_object *switches = json_object_new_array();
+    for(unsigned i = 0; i < 3; ++i)
+        json_object_array_add(switches, engine->switches[i][0] ? json_object_new_string(engine->switches[i]) : NULL);
+    json_object_object_add(root, "switches", switches);
     json_object *tuner = json_object_new_object();
     json_object_object_add(tuner, "enabled", json_object_new_boolean(engine->tuner.enabled));
     char note_name[8];
@@ -278,25 +286,62 @@ static char *reply_command(Engine *engine, const char *command)
     char error[256] = "invalid command";
     json_object *result = NULL;
     if(strcmp(command, "state") == 0) result = state(engine);
-    else if(strcmp(command, "encoder heartbeat") == 0 || strcmp(command, "encoder disconnect") == 0) {
-        engine->encoder_heartbeat_ns = strcmp(command, "encoder heartbeat") == 0 ? monotonic_ns() : 0;
-        return strdup("ok\n");
-    } else if(strcmp(command, "encoder clear") == 0) {
-        engine->encoder_pedal[0] = engine->encoder_parameter[0] = '\0';
-        result = state(engine);
-    } else if(strncmp(command, "encoder assign ", 15) == 0) {
-        char id[32], parameter[96], extra;
-        if(sscanf(command + 15, "%31s %95s %c", id, parameter, &extra) == 2 &&
-           engine_encoder_assign(engine, id, parameter)) result = state(engine);
-        else snprintf(error, sizeof(error), "use encoder assign PEDAL PARAMETER");
-    } else if(strncmp(command, "encoder turn ", 13) == 0) {
-        double steps;
-        if(parse_number(command + 13, &steps) && steps >= -1000 && steps <= 1000 &&
-           steps == trunc(steps) && engine_encoder_turn(engine, (int)steps)) return strdup("ok\n");
-        snprintf(error, sizeof(error), "encoder unassigned or invalid turn");
-    } else if(strcmp(command, "encoder press") == 0) {
-        if(engine_encoder_press(engine)) return strdup("ok\n");
-        snprintf(error, sizeof(error), "encoder has no assigned pedal");
+    else if(strncmp(command, "encoder ", 8) == 0) {
+        const char *action = command + 8;
+        unsigned index = 0;
+        if(action[0] >= '1' && action[0] <= '4' && action[1] == ' ') {
+            index = (unsigned)(action[0] - '1');
+            action += 2;
+        }
+        EncoderBinding *binding = &engine->encoders[index];
+        if(strcmp(action, "heartbeat") == 0 || strcmp(action, "disconnect") == 0) {
+            binding->heartbeat_ns = strcmp(action, "heartbeat") == 0 ? monotonic_ns() : 0;
+            return strdup("ok\n");
+        } else if(strcmp(action, "clear") == 0) {
+            binding->pedal[0] = binding->parameter[0] = '\0';
+            result = state(engine);
+        } else if(strncmp(action, "assign ", 7) == 0) {
+            char id[32], parameter[96], extra;
+            if(sscanf(action + 7, "%31s %95s %c", id, parameter, &extra) == 2 &&
+               engine_encoder_assign_at(engine, index, id, parameter)) result = state(engine);
+            else snprintf(error, sizeof(error), "use encoder [1-4] assign PEDAL PARAMETER");
+        } else if(strncmp(action, "turn ", 5) == 0) {
+            double steps;
+            if(parse_number(action + 5, &steps) && steps >= -1000 && steps <= 1000 &&
+               steps == trunc(steps) && engine_encoder_turn_at(engine, index, (int)steps)) return strdup("ok\n");
+            snprintf(error, sizeof(error), "encoder unassigned or invalid turn");
+        } else if(strcmp(action, "press") == 0) {
+            if(engine_encoder_press_at(engine, index)) return strdup("ok\n");
+            snprintf(error, sizeof(error), "encoder has no assigned pedal");
+        }
+    } else if(strncmp(command, "switch ", 7) == 0) {
+        unsigned number = 0;
+        char action[16], target[32], extra;
+        int count = sscanf(command + 7, "%u %15s %31s %c", &number, action, target, &extra);
+        if(number >= 1 && number <= 3) {
+            char *binding = engine->switches[number - 1];
+            if(count == 3 && !strcmp(action, "assign") &&
+               (!strcmp(target, "-") || !strcmp(target, "global") || !strcmp(target, "slot-1") ||
+                !strcmp(target, "slot-2") || !strcmp(target, "slot-3") || engine_find(engine, target))) {
+                strcpy(binding, !strcmp(target, "-") ? "" : target);
+                result = state(engine);
+            } else if(count == 2 && !strcmp(action, "press")) {
+                if(!binding[0]) return strdup("ok\n");
+                if(!strcmp(binding, "global")) {
+                    engine->enabled = !engine->enabled;
+                    engine->target = engine->enabled ? engine->amount : 0;
+                    return strdup("ok\n");
+                }
+                Pedal *pedal;
+                if(!strncmp(binding, "slot-", 5)) {
+                    unsigned slot = (unsigned)(binding[5] - '1');
+                    if(slot >= engine->active_count) return strdup("ok\n");
+                    pedal = &engine->pedals[engine->active[slot]];
+                } else pedal = engine_find(engine, binding);
+                if(pedal && engine_set_bypass(engine, pedal, !pedal->bypassed)) return strdup("ok\n");
+            }
+        }
+        if(!result) snprintf(error, sizeof(error), "use switch 1-3 assign TARGET or switch 1-3 press");
     }
     else if(strcmp(command, "midi-events") == 0) result = midi_events(engine);
     else if(strcmp(command, "tuner on") == 0 || strcmp(command, "tuner off") == 0) {

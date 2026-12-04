@@ -63,7 +63,8 @@ with tempfile.TemporaryDirectory(prefix="riffline-launcher-") as folder:
     assert not socket.exists()
     if (build / "pedal-lvgl").exists():
         # A dead engine must close the screen and release the launcher lock.
-        gui_env = dict(env, SDL_VIDEODRIVER="dummy")
+        # SDL's dummy display has no accelerated renderer on native SDL2.
+        gui_env = dict(env, SDL_VIDEODRIVER="dummy", SDL_RENDER_DRIVER="software")
         child = subprocess.Popen([str(launcher), "--no-audio", "--windowed"], env=gui_env,
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         engine_pid = ui_pid = None

@@ -1,76 +1,33 @@
 #define _POSIX_C_SOURCE 200809L
 #include "encoder_input.h"
+#include "gpio_input.h"
 #include "socket_client.h"
 
 #include <errno.h>
-#include <fcntl.h>
 #include <linux/gpio.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/ioctl.h>
-#include <time.h>
 #include <unistd.h>
 
 /* BCM GPIO numbers. These are exclusively inputs, never the ADAC I2C/I2S pins. */
-static const unsigned offsets[] = {23, 24, 25};
+static const unsigned pin_map[4][3] = {{10, 9, 22}, {6, 13, 5}, {23, 24, 26}, {8, 7, 25}};
+static const unsigned *offsets = pin_map[0];
+static unsigned encoder_number = 1;
 static volatile sig_atomic_t running = 1;
 static void stop(int unused) { (void)unused; running = 0; }
 
-static uint64_t now_ns(void)
-{
-    struct timespec time;
-    clock_gettime(CLOCK_MONOTONIC, &time);
-    return (uint64_t)time.tv_sec * 1000000000 + (uint64_t)time.tv_nsec;
-}
-
 static bool send_action(const char *command)
 {
-    char *reply = pedal_send(command);
+    char indexed[128];
+    snprintf(indexed, sizeof(indexed), "encoder %u %s", encoder_number, command + 8);
+    char *reply = pedal_send(indexed);
     bool ok = reply && strncmp(reply, "error:", 6) != 0;
-    if(!ok) fprintf(stderr, "Encoder: %s: %s", command, reply ? reply : "engine unavailable\n");
+    if(!ok) fprintf(stderr, "Encoder %u: %s: %s", encoder_number, indexed, reply ? reply : "engine unavailable\n");
     free(reply);
     return ok;
-}
-
-static int request_inputs(const char *path)
-{
-    int chip = open(path, O_RDONLY | O_CLOEXEC);
-    if(chip < 0) return -1;
-    for(size_t i = 0; i < 3; ++i) {
-        struct gpio_v2_line_info info = {.offset = offsets[i]};
-        char expected[16];
-        snprintf(expected, sizeof(expected), "GPIO%u", offsets[i]);
-        if(ioctl(chip, GPIO_V2_GET_LINEINFO_IOCTL, &info) < 0 ||
-           strcmp(info.name, expected) != 0 || (info.flags & GPIO_V2_LINE_FLAG_USED)) {
-            fprintf(stderr, "Encoder: %s must be a free header input on %s\n", expected, path);
-            close(chip);
-            errno = EBUSY;
-            return -1;
-        }
-    }
-    struct gpio_v2_line_request request = {.num_lines = 3, .event_buffer_size = 256};
-    memcpy(request.offsets, offsets, sizeof(offsets));
-    snprintf(request.consumer, sizeof(request.consumer), "riffline-encoder");
-    request.config.flags = GPIO_V2_LINE_FLAG_INPUT | GPIO_V2_LINE_FLAG_BIAS_PULL_UP |
-                           GPIO_V2_LINE_FLAG_EDGE_RISING | GPIO_V2_LINE_FLAG_EDGE_FALLING;
-    int result = ioctl(chip, GPIO_V2_GET_LINE_IOCTL, &request);
-    close(chip);
-    if(result == 0 && fcntl(request.fd, F_SETFL, O_NONBLOCK) < 0) {
-        close(request.fd);
-        return -1;
-    }
-    return result < 0 ? -1 : request.fd;
-}
-
-static bool sample_inputs(int fd, unsigned *bits)
-{
-    struct gpio_v2_line_values values = {.mask = 7};
-    if(ioctl(fd, GPIO_V2_LINE_GET_VALUES_IOCTL, &values) < 0) return false;
-    *bits = (unsigned)values.bits & 7;
-    return true;
 }
 
 static unsigned ab_state(unsigned bits) { return ((bits & 1) << 1) | ((bits >> 1) & 1); }
@@ -85,12 +42,12 @@ static bool deliver(int *steps, bool press, bool reverse)
         if(amount < -1000) amount = -1000;
         snprintf(command, sizeof(command), "encoder turn %d", amount);
         ok = send_action(command);
-        if(ok) fprintf(stderr, "Encoder: turn %+d\n", amount);
+        if(ok) fprintf(stderr, "Encoder %u: turn %+d\n", encoder_number, amount);
         *steps = 0;
     }
     if(press) {
         bool applied = send_action("encoder press");
-        if(applied) fprintf(stderr, "Encoder: button pressed\n");
+        if(applied) fprintf(stderr, "Encoder %u: button pressed\n", encoder_number);
         ok = applied && ok;
     }
     return ok;
@@ -131,24 +88,28 @@ int main(int argc, char **argv)
     bool reverse = false;
     unsigned edges_per_step = 4;
     for(int i = 1; i < argc; ++i) {
-        if(strcmp(argv[i], "--chip") == 0 && i + 1 < argc) chip = argv[++i];
+        if(strcmp(argv[i], "--index") == 0 && i + 1 < argc && strlen(argv[i+1]) == 1 &&
+           argv[i+1][0] >= '1' && argv[i+1][0] <= '4') {
+            encoder_number = (unsigned)(argv[++i][0] - '0');
+            offsets = pin_map[encoder_number - 1];
+        } else if(strcmp(argv[i], "--chip") == 0 && i + 1 < argc) chip = argv[++i];
         else if(strcmp(argv[i], "--reverse") == 0) reverse = true;
         else if(strcmp(argv[i], "--edges-per-step") == 0 && i + 1 < argc &&
                 (strcmp(argv[i+1], "2") == 0 || strcmp(argv[i+1], "4") == 0)) edges_per_step = (unsigned)atoi(argv[++i]);
         else if(strcmp(argv[i], "--replay") == 0 && i + 1 < argc) replay_path = argv[++i];
-        else { fprintf(stderr, "Usage: pedal-encoder [--chip /dev/gpiochip0] [--reverse] [--edges-per-step 2|4] [--replay FILE]\n"); return 2; }
+        else { fprintf(stderr, "Usage: pedal-encoder [--index 1-4] [--chip /dev/gpiochip0] [--reverse] [--edges-per-step 2|4] [--replay FILE]\n"); return 2; }
     }
     if(replay_path) return replay(replay_path, edges_per_step, reverse);
     signal(SIGINT, stop); signal(SIGTERM, stop);
-    int fd = request_inputs(chip);
+    int fd = gpio_input_request(chip, offsets, 3, true);
     if(fd < 0) { perror("Encoder GPIO inputs unavailable"); return 1; }
     unsigned bits;
-    if(!sample_inputs(fd, &bits)) { perror("Encoder initial read"); close(fd); return 1; }
-    uint64_t sampled_at = now_ns(), last_send = sampled_at, last_heartbeat = 0;
+    if(!gpio_input_read(fd, 3, &bits)) { perror("Encoder initial read"); close(fd); return 1; }
+    uint64_t sampled_at = gpio_input_now_ns(), last_send = sampled_at, last_heartbeat = 0;
     EncoderInput decoder;
     encoder_input_init(&decoder, ab_state(bits), !(bits & 4), edges_per_step, sampled_at);
-    fprintf(stderr, "Encoder listening: GPIO23=A GPIO24=B GPIO25=button, input pull-ups, %u edges/step%s\n",
-            edges_per_step, reverse ? ", reversed" : "");
+    fprintf(stderr, "Encoder %u: GPIO%u=A GPIO%u=B GPIO%u=button, input pull-ups, %u edges/step%s\n",
+            encoder_number, offsets[0], offsets[1], offsets[2], edges_per_step, reverse ? ", reversed" : "");
     int pending = 0, result = 0;
     uint32_t sequence = 0;
     while(running) {
@@ -167,13 +128,13 @@ int main(int argc, char **argv)
                     bool gap = sequence && event->seqno != sequence + 1;
                     sequence = event->seqno;
                     if(gap) {
-                        fprintf(stderr, "Encoder event overflow; resynchronizing inputs\n");
-                        if(!sample_inputs(fd, &bits)) { result = 1; break; }
-                        sampled_at = now_ns(); pending = 0; presses = 0;
+                        fprintf(stderr, "Encoder %u event overflow; resynchronizing inputs\n", encoder_number);
+                        if(!gpio_input_read(fd, 3, &bits)) { result = 1; break; }
+                        sampled_at = gpio_input_now_ns(); pending = 0; presses = 0;
                         encoder_input_init(&decoder, ab_state(bits), !(bits & 4), edges_per_step, sampled_at);
                     }
                     if(event->timestamp_ns <= sampled_at) continue;
-                    int index = event->offset == 23 ? 0 : event->offset == 24 ? 1 : event->offset == 25 ? 2 : -1;
+                    int index = event->offset == offsets[0] ? 0 : event->offset == offsets[1] ? 1 : event->offset == offsets[2] ? 2 : -1;
                     if(index < 0) continue;
                     if(event->id == GPIO_V2_LINE_EVENT_RISING_EDGE) bits |= 1U << index;
                     else bits &= ~(1U << index);
@@ -186,7 +147,7 @@ int main(int argc, char **argv)
             if(bytes == 0 || (bytes < 0 && errno != EAGAIN && errno != EINTR)) { result = 1; break; }
         }
         if(result) break;
-        uint64_t time = now_ns();
+        uint64_t time = gpio_input_now_ns();
         EncoderAction action = encoder_input_sample(&decoder, ab_state(bits), !(bits & 4), time);
         if(pending && time - last_send >= 40000000) { deliver(&pending, false, reverse); last_send = time; }
         if(action.press) presses++;
