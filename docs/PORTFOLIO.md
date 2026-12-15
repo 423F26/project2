@@ -1,6 +1,7 @@
 # Montana State University Computer Science Department
 # Senior Team Portfolio — Riffline
-# COURSE NOT TAKEN AS CAPSTONE
+
+*COURSE NOT TAKEN AS CAPSTONE*
 
 **Course:** ESOF 423  
 **Semester:** Fall 2026  
